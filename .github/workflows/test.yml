@@ -1,0 +1,35 @@
+name: Offline tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Verify the Windows runner's Edge browser
+        run: python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); p.chromium.launch(channel='msedge').close(); p.stop()"
+      - name: Test the service and browser UI
+        run: python -m pytest -q pipeline/tests
+      - name: Test the DSH plugin
+        run: node --test integrations/dsh/hotspot-collector/test/*.test.js

@@ -1,0 +1,30 @@
+.usage-entry { display: inline-grid; place-items: center; text-decoration: none; white-space: nowrap; }
+.map-header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.usage-dialog {
+  width: min(680px, calc(100vw - 28px)); max-height: min(88dvh, 820px); padding: 0;
+  border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--card);
+  overflow: auto; overscroll-behavior: contain;
+}
+.usage-dialog::backdrop { background: #162c2496; }
+.usage-header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+.usage-header h2 { font-size: 20px; }
+.usage-dialog button { min-height: 34px; padding-inline: 12px; }
+.usage-body { padding: 16px 20px 20px; overflow-wrap: anywhere; }
+.usage-content { display: grid; gap: 18px; }
+.usage-content h3 { margin: 0 0 8px; font-size: 16px; }
+.usage-content h4 { margin: 8px 0 4px; font-size: 13px; }
+.usage-content a, .usage-content summary { color: var(--accent); }
+.usage-content details { border-bottom: 1px solid var(--line); padding-block: 5px; }
+.usage-content ol, .usage-content ul { padding-left: 1.5em; margin: 6px 0; }
+.usage-content li + li { margin-top: 3px; }
+.usage-content label { display: grid; gap: 4px; margin: 10px 0; font-size: 13px; font-weight: 600; }
+.usage-content select { padding: 5px 9px; width: 100%; min-height: 36px; color: var(--ink); border: 1px solid var(--line);
+  border-radius: 6px; background: var(--card); font: inherit; }
+.usage-tool { border-left: 3px solid var(--line); padding-left: 12px; }
+.usage-tool dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 7px 0; font-size: 13px; }
+.usage-tool dt { color: var(--muted); }
+.usage-tool dd { margin: 0; min-width: 0; }
+.usage-tool pre { margin: 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--ink); background: var(--soft); border-radius: 6px; font-size: 13px; }
+.usage-status:not(:empty) { margin-bottom: 8px; }

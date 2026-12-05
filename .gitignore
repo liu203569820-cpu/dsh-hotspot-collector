@@ -1,0 +1,22 @@
+# Local Python and Node installations
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+# Collected material, credentials, browser state and local configuration
+/pipeline/data/
+/outputs/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.db-*
+*.log
+playwright-report/
+test-results/
+.coverage
+.DS_Store
+Thumbs.db

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>需求地图 · 微程计划</title>
+  <link rel="stylesheet" href="./static/problems.css">
+  <link rel="stylesheet" href="./static/usage.css">
+  <script src="./static/problems.js" defer></script>
+  <script src="./static/usage.js" defer></script>
+</head>
+<body>
+  <main class="map-page">
+    <header class="masthead">
+      <div>
+        <a class="back-link" href="./">← 热点采集器</a>
+        <h1>需求地图</h1>
+        <p class="subtitle">从评论里的具体卡点，找到值得继续追查的问题。</p>
+        <p class="preview-indicator" id="preview" hidden>验收副本</p>
+      </div>
+      <div class="map-header-actions">
+        <a class="button secondary usage-entry" href="./api/usage" aria-haspopup="dialog">使用方法</a>
+        <button type="button" class="button secondary" id="sync-samples">同步已有样本</button>
+      </div>
+    </header>
+    <div class="toolbar">
+      <div class="windows" role="group" aria-label="首次观察时间">
+        <button type="button" data-window="7d" aria-pressed="true">近 7 天</button>
+        <button type="button" data-window="30d" aria-pressed="false">近 30 天</button>
+        <button type="button" data-window="all" aria-pressed="false">全部</button>
+      </div>
+      <label class="grey-switch"><input type="checkbox" id="grey-closed">灰显已结案</label>
+    </div>
+    <details id="sources" class="panel source-panel">
+      <summary>跨平台采集</summary>
+      <form id="source-search" class="source-form" autocomplete="off">
+        <label>来源<select id="source-platform">
+          <option value="douyin">抖音</option>
+          <option value="qqchannel">腾讯频道（QQ 频道）</option><option value="weibo">微博</option>
+          <option value="zhihu">知乎</option><option value="dcloud">DCloud · GitHub Issues</option><option value="v2ex">V2EX 热榜</option>
+        </select></label>
+        <label id="douyin-mode-label">查询方式<select id="douyin-mode">
+          <option value="discover">按选题发现新作品</option>
+          <option value="local">查已有样本</option>
+          <option value="work">按作品链接或 ID 读评论</option>
+        </select></label>
+        <label><span id="source-query-label">场景关键词</span><input id="source-query" type="search" maxlength="80" placeholder="例如：考试报名"></label>
+        <button type="submit" class="button" id="source-submit">查找原帖</button>
+        <button type="button" class="button secondary" id="source-pending">整理本来源评论</button>
+      </form>
+      <p class="micro" id="source-help"></p>
+      <details id="source-setup" hidden>
+        <summary>账号接入说明</summary>
+        <div id="weibo-setup" hidden>
+          <p>在<a href="https://open.weibo.com/cli/quickstart" target="_blank" rel="noopener noreferrer">微博开放平台</a>完成认证并确认免费体验可用，然后在已安装本地微博 CLI 的仓库目录运行：</p>
+          <code>.\pipeline\data\source-tools\weibo\node_modules\.bin\weibo-cli.cmd auth login</code>
+        </div>
+        <div id="zhihu-setup" hidden>
+          <p>在<a href="https://developer.zhihu.com/" target="_blank" rel="noopener noreferrer">知乎开放平台</a>个人中心取得 Access Secret，并在 Windows「编辑账户的环境变量」中保存到 <code>ZHIHU_ACCESS_SECRET</code>。本地设置生效后再查询。</p>
+        </div>
+      </details>
+      <p class="message" role="status" id="source-status" hidden></p>
+      <ul id="source-results" class="source-results"></ul>
+    </details>
+    <dl class="coverage" aria-label="采样覆盖">
+      <div><dt>尝试读评作品</dt><dd id="attempted-works">–</dd></div>
+      <div><dt>成功读取作品</dt><dd id="successful-works">–</dd></div>
+      <div><dt>有文本作品</dt><dd id="text-works">–</dd></div>
+      <div><dt>待归组评论</dt><dd id="unassigned-count">–</dd></div>
+    </dl>
+    <p id="map-message" class="message" role="status">正在读取本机样本…</p>
+    <div class="map-columns">
+      <section class="panel chart-card" aria-labelledby="chart-title">
+        <header class="section-head">
+          <div><h2 id="chart-title">需求气泡图</h2><p>越大意味着评论提及越多，越靠中心意味着在越多位原帖作者的作品中出现。</p></div>
+        </header>
+        <div id="chart-circle">
+          <svg id="author-chart" viewBox="0 0 640 390" role="group" aria-label="已核实原帖作者的问题气泡"></svg>
+          <p id="no-known" class="radial-empty">暂无已核实的原帖作者</p>
+        </div>
+        <div class="unknown-lane" id="unknown-lane" hidden>
+          <h3>作者待核</h3><p>目前可数评论和作品，原帖作者数待核。</p>
+          <div id="unknown-bubbles" class="unknown-bubbles"></div>
+        </div>
+        <p id="chart-note" class="chart-note" hidden></p>
+      </section>
+      <aside class="panel queue-card" aria-labelledby="queue-title">
+        <header class="section-head"><div><h2 id="queue-title">待查队列</h2><p>按已记录的下一步推进。</p></div></header>
+        <ol id="queue" class="queue"></ol>
+        <p id="queue-empty" class="panel-empty">暂无待查项。</p>
+      </aside>
+    </div>
+    <section class="panel table-card" aria-labelledby="table-title">
+      <header class="section-head">
+        <h2 id="table-title">问题排序</h2>
+        <button type="button" class="button secondary" id="review-samples">整理待归组评论</button>
+      </header>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">问题</th><th scope="col">提及评论</th><th scope="col">涉及原帖</th><th scope="col">已知原帖作者</th><th scope="col">核验状态</th></tr></thead>
+          <tbody id="problem-table"></tbody>
+        </table>
+      </div>
+      <p id="table-empty" class="panel-empty" hidden></p>
+    </section>
+  </main>
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <header class="dialog-head">
+      <div><p class="eyebrow" id="detail-mode">问题证据</p><h2 id="detail-title" tabindex="-1">正在读取…</h2></div>
+      <button type="button" class="button secondary" id="close-detail">关闭</button>
+    </header>
+    <p id="detail-message" role="status" class="message" hidden></p>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>

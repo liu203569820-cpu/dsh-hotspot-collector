@@ -1,0 +1,44 @@
+{
+  "name": "@weicheng/dsh-hotspot-collector",
+  "version": "1.0.0",
+  "description": "多来源热点采集器：查原帖、评论和历史记录。调用 hotspot_help 查看用法、示例与费用说明。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./usage": "./lib/usage.json",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liu203569820-cpu/dsh-hotspot-collector.git",
+    "directory": "integrations/dsh/hotspot-collector"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

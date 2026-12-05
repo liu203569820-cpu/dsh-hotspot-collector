@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "note": "默认运行保持离线。抖音官方 CLI 用于作品原链读评，关键词可检索本地已采样资料。插件按需刷新已登记的公开问题或热榜源。凡 AUTH_PENDING 源禁止启用。",
+  "sources": [
+    {
+      "source_id": "S4-DOUYIN-OFFICIAL",
+      "name": "微程热点验证 · 抖音官方 CLI 作品原链、评论与回复",
+      "source_tier": "S4",
+      "url": "https://www.douyin.com/",
+      "format": "douyin_official_cli",
+      "search_terms": ["证件照 压缩 上传失败", "PDF 签名 小程序"],
+      "max_freq": "on-demand",
+      "compliance_status": "OFFICIAL_CLI_REQUIRES_USER_ACCESS",
+      "compliance_note": "仅调用官方 CLI 已授权的只读接口；搜索样本用于发现线索，保留原作品链接和脱敏短摘。",
+      "enabled": true
+    },
+    {
+      "source_id": "S4-V2EX-HOT",
+      "name": "V2EX 官方热门主题",
+      "source_tier": "S4",
+      "url": "https://www.v2ex.com/api/topics/hot.json",
+      "format": "json_list",
+      "activation": "plugin_on_demand",
+      "max_freq": "1/hour",
+      "compliance_status": "APPROVED_PUBLIC_API",
+      "compliance_note": "遵循 V2EX 公平使用说明 https://www.v2ex.com/p/7v9TEc53，仅供本机研究发现；呈现有限标题与原帖回链，保留榜内位置、回复数和源更新时间，不收录正文和账号，不作站点内容分发。",
+      "enabled": true
+    },
+    {
+      "source_id": "S2-DCLOUD-UNIAPP",
+      "name": "DCloud uni-app 开源仓库公开问题",
+      "source_tier": "S2",
+      "url": "https://api.github.com/repos/dcloudio/uni-app/issues",
+      "format": "json_list",
+      "activation": "plugin_on_demand",
+      "max_freq": "1/hour",
+      "compliance_status": "APPROVED_PUBLIC_API",
+      "compliance_note": "固定仓库，使用 GitHub 官方公开 REST API；只读、排除拉取请求、保留标题及原帖链接，插件按需刷新。",
+      "enabled": true
+    },
+    {
+      "source_id": "S1-EXAM-SAMPLE",
+      "name": "教育考试院公开报名公告源（待按省市登记具体 RSS/公告 URL）",
+      "source_tier": "S1",
+      "url": "https://www.neea.edu.cn/",
+      "format": "raw",
+      "max_freq": "1/day",
+      "compliance_status": "REVIEW_REQUIRED_BEFORE_LIVE",
+      "compliance_note": "上云启用前须逐页核查目标公告页 robots 与访问频率限制；公告仅证实规格与截止日。",
+      "enabled": false
+    },
+    {
+      "source_id": "S2-GH-ISSUES",
+      "name": "GitHub 官方 REST Issues 公开接口（按具体开源工具库配置）",
+      "source_tier": "S2",
+      "url": "https://api.github.com/repos/GoogleChromeLabs/squoosh/issues?state=open&sort=created&direction=desc&per_page=20",
+      "format": "json_list",
+      "max_freq": "1/day",
+      "compliance_status": "APPROVED_PUBLIC_API",
+      "compliance_note": "官方公开只读 API，须遵守未认证速率限制并在 403/429 时诚实记为 FETCH_FAILED。",
+      "enabled": false
+    },
+    {
+      "source_id": "S3-OWNER-MANUAL",
+      "name": "老板约定渠道主动提交（词或公开链接）",
+      "source_tier": "S3",
+      "url": "manual://owner-channel",
+      "format": "manual",
+      "max_freq": "on-demand",
+      "compliance_status": "APPROVED_OWNER_INPUT",
+      "compliance_note": "用于覆盖小红书/知乎/微信群等无公开抓取接口的平台，绝不批量爬取封闭社区。",
+      "enabled": true
+    },
+    {
+      "source_id": "S4-DAILYHOT-LEAD",
+      "name": "MIT DailyHotApi 可选热榜线索源（仅作发现线索，严禁直出推荐卡）",
+      "source_tier": "S4",
+      "url": "http://127.0.0.1:6688/zhihu",
+      "format": "raw",
+      "max_freq": "1/day",
+      "compliance_status": "REVIEW_REQUIRED_BEFORE_LIVE",
+      "compliance_note": "DailyHotApi 代码为 MIT，但上游各热榜内容抓取与复用授权须逐源核对。",
+      "enabled": false
+    },
+    {
+      "source_id": "BLOCKED-APPSTORE-REVIEWS",
+      "name": "Apple 中国区 App Store 竞品评论 Feed（默认禁用）",
+      "source_tier": "BLOCKED",
+      "url": "https://itunes.apple.com/cn/rss/customerreviews/page=1/id=0/sortby=mostrecent/json",
+      "format": "raw",
+      "max_freq": "0",
+      "compliance_status": "AUTH_PENDING",
+      "compliance_note": "Apple 中国区媒体服务条款 F 节限制自动化抓取分析；官方 App Store Connect 评论 API 仅面向开发者自有应用。未获明确适用授权前严禁启用。",
+      "enabled": false
+    }
+  ]
+}

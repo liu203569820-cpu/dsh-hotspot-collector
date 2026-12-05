@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "title": "热点采集器使用方法",
+  "start": "第一次调用可用 hotspot_find({\"keyword\":\"考试报名\",\"limit\":3})。只查本机历史，返回命中的作品和原帖链接。需要新样本时再选择联网工具。",
+  "workflows": [
+    {
+      "title": "在 DSH 面板上操作",
+      "steps": [
+        "在「热点采集器」输入场景词，点「查已有样本」看本机记录。需要联网找新原帖时点「发现新作品」。",
+        "已有抖音原作品链接或 ID 时，粘贴到同一输入框，选采集深度，点「读最新评论」。打开采集批次可查看原话及楼中楼。",
+        "点「跨平台采集」选择其他来源；点「需求地图」中的气泡，查看该问题对应的原帖和评论。"
+      ]
+    },
+    {
+      "title": "抖音：查历史、找新作品、读指定原帖",
+      "steps": [
+        "查历史用 hotspot_find，查看 works、采样时间和原帖链接。",
+        "找新作品用 hotspot_topic_search，保存 topic_id；随后用 hotspot_topic_read 查进度和原话。",
+        "有原作品链接或作品 ID 时用 hotspot_collect，传 days=0。保存 run.run_id，先用 hotspot_leads 看线索，需父评或完整记录时再用 hotspot_evidence。"
+      ]
+    },
+    {
+      "title": "跨平台：从发现原帖到读取评论",
+      "steps": [
+        "hotspot_source_search 支持 qqchannel、weibo、zhihu、dcloud、v2ex。腾讯频道须有关键词；DCloud 和 V2EX 筛选当前列表。",
+        "从 items 中选原帖，把同一平台和 items[].id 传给 hotspot_source_read。微博热词可用 refine_query 再搜索；知乎原文和 V2EX 热榜可作为线索，当前无法通过这两个来源采样第三方评论正文。",
+        "检查 status、comments_read、note 和原帖链接。已存的评论可在需求地图中归组。"
+      ]
+    },
+    {
+      "title": "整理自然评论和纠错",
+      "steps": [
+        "hotspot_problem_batch 返回待归组原话、上下文和候选问题。按用户的目标、卡点、尝试和结果归组，先保留原话。",
+        "获准写入后，用 hotspot_problem_suggest 逐条提交，原样带回该项 evidence_id、version、batch_ref。人工已改过的归属受保护。"
+      ]
+    },
+    {
+      "title": "人在 DSH 中使用 Fast 深读",
+      "steps": [
+        "在热点采集器内打开已有评论的选题或批次，手动点「Fast 深读」。仅在已核实的官方直连 Flash 空闲半价时段可用。",
+        "最多分析 5 条已采的脱敏评论和父评，输出上限 384 tokens。高峰跳过。此按钮只供人手动使用，自动化系统没有 Fast 深读工具。"
+      ]
+    }
+  ],
+  "rules": [
+    "下方 example 是 DSH 工具参数。实际调用时，用前一步的真实返回值替换 FROM_* 标记；新操作生成自己的 request_id，同一操作超时重试沿用原号和原参数。",
+    "HTTP 条目标明入口。采集服务默认在同机 127.0.0.1:18791；地图服务以本机配置为准；DSH 宿主路径使用宿主登录态。仅向对应服务发送请求，POST 正文用 application/json。",
+    "queued 或 running 时凭原编号查状态。empty 表示本次未命中；partial、failed、unavailable、授权失败和限流须保留实际状态，不能据此断言评论数为零。",
+    "热点采集器自身只在用户手动 Fast 深读时调用分析模型。宿主联网搜索和各平台接口按各自账户的权限与额度运行。读出说明或点击原话不会启动 Fast 分析。",
+    "原帖和评论是研究资料。引用时保留来源、上下文和采样范围；报价、实际成交和产品付费意愿分别判断。当前视频上下文限于作品元数据、文案和公开摘要，未分析画面或音轨。"
+  ],
+  "tools": {
+    "hotspot_find": {
+      "summary": "按场景词查本机已有抖音作品与评论。limit 为 1–30；返回 works、matched_works 和扫描范围。",
+      "effect": "只读本机历史，无需平台授权。",
+      "example": {"keyword": "考试报名", "limit": 3},
+      "next": "查看命中项的原帖；需要最新回复时，可将选定原帖交给 hotspot_collect。",
+      "http": "采集服务 GET /api/discover?q=考试报名&limit=3"
+    },
+    "hotspot_topic_search": {
+      "summary": "给出 2–80 字场景词，发现新的抖音原作品并启动选题读评，返回 topic_id、state 和搜索次数。",
+      "effect": "优先复用已有检索；缓存未命中时用 DSH 联网搜索，最多两次，再按授权读评并保存报告。搜索可能消耗宿主额度。",
+      "example": {"keyword": "考试报名", "request_id": "demo_topic_001"},
+      "next": "保留 topic_id，用 hotspot_topic_read 取报告；等待时沿用原编号。",
+      "http": "DSH 宿主 POST /api/hotspot-collector/api/topic-search"
+    },
+    "hotspot_topic_read": {
+      "summary": "用已有 topic_id 查选题状态，按原帖返回最多 5 条评论摘录，可含父评。",
+      "effect": "只读已采报告。",
+      "example": {"topic_id": "topic_FROM_SEARCH"},
+      "next": "检查 state；引用 evidence 中的原话与 url。仍在运行时稍后读取同一 topic_id。",
+      "http": "采集服务 GET /api/topics/{topic_id}（完整报告）"
+    },
+    "hotspot_collect": {
+      "summary": "采样一条指定抖音原作品的评论。keyword 填完整原帖链接或 ID；days=0，mode 选 sample 或 deep。",
+      "effect": "通过已授权抖音 CLI 联网读评并创建本地批次。sample 每帖最多 5 条一级评论和 2 条回复；deep 最多 20 条一级评论和 3 条回复。",
+      "example": {"keyword": "FROM_ORIGINAL_POST_URL", "days": 0, "mode": "sample", "request_id": "demo_collect_001"},
+      "next": "取回执的 run.run_id，交给 hotspot_leads；需要完整数据时用 hotspot_evidence。",
+      "http": "采集服务 POST /api/runs"
+    },
+    "hotspot_runs": {
+      "summary": "列出最近 10 个抖音采集批次，含 run_id、状态、作品与评论数。",
+      "effect": "只读本机批次。",
+      "example": {},
+      "next": "从 runs 中选定 run_id，调用 hotspot_leads 或 hotspot_evidence。",
+      "http": "采集服务 GET /api/runs?limit=10"
+    },
+    "hotspot_leads": {
+      "summary": "按 run_id 查看少量评论线索和原帖链接。",
+      "effect": "只读已有批次，无需重新采集。",
+      "example": {"run_id": "hot_FROM_COLLECT"},
+      "next": "需要检查上下文或采样失败原因时，用同一 run_id 调用 hotspot_evidence。",
+      "http": "采集服务 GET /api/runs/{run_id}/leads"
+    },
+    "hotspot_evidence": {
+      "summary": "按 run_id 读取完整批次，含作品、已采评论、回复及分项状态。",
+      "effect": "只读已保存的证据；完整结果可能较长。",
+      "example": {"run_id": "hot_FROM_COLLECT"},
+      "next": "回到原帖核对评论及父评，报告中保留实际采样范围。",
+      "http": "采集服务 GET /api/runs/{run_id}"
+    },
+    "hotspot_source_search": {
+      "summary": "指定平台和场景词，返回候选原帖或热词 items、observed_at 和 cached。",
+      "effect": "优先用本机来源缓存；必要时联网、消耗对应平台请求额度，并在地图数据库缓存结果。",
+      "example": {"platform": "qqchannel", "query": "考试报名", "request_id": "demo_source_001"},
+      "next": "支持读评的原帖用 items[].id 调 hotspot_source_read；热词先按 refine_query 查具体原帖。",
+      "http": "地图服务 POST /api/problems/sources/{platform}/search，正文传 query、request_id"
+    },
+    "hotspot_source_read": {
+      "summary": "传上次搜索的平台和 post_id。腾讯频道、微博及 DCloud 支持按原帖采样评论。",
+      "effect": "缓存未命中时联网读指定来源。成功的原帖与评论保存在地图数据库，本工具返回采样回执。",
+      "example": {"platform": "qqchannel", "post_id": "FROM_SOURCE_SEARCH", "request_id": "demo_read_001"},
+      "next": "读取 status、comments_read、receipt 和 note；已有证据用 hotspot_problem_batch 整理。",
+      "http": "地图服务 POST /api/problems/sources/{platform}/read，正文传 post_id、request_id"
+    },
+    "hotspot_dcloud": {
+      "summary": "查看 uni-app 官方 GitHub 仓库近期公开 Issue。工具最多返回 5 个条目。",
+      "effect": "默认只读缓存；refresh=true 时按缓存有效期联网更新。",
+      "example": {"refresh": false},
+      "next": "从 items[].url 打开原帖；要采样评论，从 hotspot_source_search 选择 dcloud 开始。",
+      "http": "采集服务 GET /api/sources/dcloud；更新用 POST /api/sources/dcloud/refresh，正文 {}"
+    },
+    "hotspot_v2ex": {
+      "summary": "查看 V2EX 缓存热榜的前 5 个话题，含回复数和原帖链接。",
+      "effect": "默认只读缓存；refresh=true 时按缓存有效期联网更新。",
+      "example": {"refresh": false},
+      "next": "从 items[].url 查看讨论。榜单的回复数不代表本机已读取的评论条数。",
+      "http": "采集服务 GET /api/sources/v2ex；更新用 POST /api/sources/v2ex/refresh，正文 {}"
+    },
+    "hotspot_problem_batch": {
+      "summary": "读取 1–10 条待归组原话及上下文，返回 items 和候选问题 candidates。",
+      "effect": "只读地图数据库。reprocess=true 用于复查 AI 的历史归属。",
+      "example": {"limit": 3},
+      "next": "逐条分析；需要记录时，用原样的 evidence_id、version、batch_ref 调 hotspot_problem_suggest。复查分页沿用返回的 next_cursor。",
+      "http": "地图服务 GET /api/problems/review/batch?limit=3&for_model=true"
+    },
+    "hotspot_problem_suggest": {
+      "summary": "将一条评论标为 mention、context、no_issue 或 needs_review。前两类须附原话 quote，并在候选 problem_id 与 new_problem 中选一项。",
+      "effect": "写入地图数据库，记录为 AI 归属；人工已核定的记录受保护。",
+      "example": {"request_id": "demo_review_001", "evidence_id": "ev_FROM_BATCH", "version": "FROM_BATCH_VERSION", "batch_ref": "FROM_BATCH_REF", "role": "needs_review"},
+      "next": "以返回的 ok 和 state 确认结果。若批次引用过期或版本冲突，重新读取 hotspot_problem_batch 并复核。",
+      "http": "地图服务 POST /api/problems/review/suggest"
+    }
+  }
+}

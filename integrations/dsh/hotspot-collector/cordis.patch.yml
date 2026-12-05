@@ -1,0 +1,3 @@
+- insert:
+    - id: weicheng-hotspot-collector
+      name: '@weicheng/dsh-hotspot-collector'

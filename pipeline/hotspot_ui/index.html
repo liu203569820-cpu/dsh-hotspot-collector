@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>热点采集器 · 微程计划</title>
+  <link rel="stylesheet" href="./static/app.css">
+  <link rel="stylesheet" href="./static/usage.css">
+  <script src="./static/app.js" defer></script>
+  <script src="./static/usage.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="pagehead">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>热点采集器</h1><p>作品、社区讨论与需求线索</p></div></div>
+      <nav aria-label="热点采集器入口" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <a class="secondary usage-entry" href="./api/usage" aria-haspopup="dialog">使用方法</a>
+        <a class="secondary" href="./problems#sources" style="display:inline-grid;place-items:center;text-decoration:none">跨平台采集</a>
+        <a class="secondary" href="./problems" style="display:inline-grid;place-items:center;text-decoration:none">需求地图</a>
+        <span class="health" id="health" role="status">连接中</span>
+      </nav>
+    </header>
+    <form id="collector" class="collect" autocomplete="off">
+      <label class="keyword">抖音查询 · 关键词或作品链接<input type="search" id="keyword" name="keyword" placeholder="例如：考试报名，或粘贴抖音视频、图文链接" aria-describedby="input-hint" required></label>
+      <label><span id="days-label">已有样本采集时间</span><select id="days"><option value="0">不限时间</option><option value="1">近 1 天</option><option value="7">近 7 天</option><option value="180">近 180 天</option></select></label>
+      <label>原作品采集深度<select id="mode"><option value="sample">快速抽样 · 1 页</option><option value="deep">深入评论 · 2 页</option><option value="research">选题深读 · 最多 4 页、3 串回复</option></select></label>
+      <div class="collect-actions"><button type="submit" id="find-topic" class="primary">发现新作品</button><button type="submit" id="collect" class="secondary">查已有样本</button></div>
+      <p id="input-hint" class="formhint">输入选题后，联网寻找原作品并挑选有评论的作品深读。也可只查已有样本。</p>
+    </form>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <section id="topic-report" class="panel topic-report" aria-labelledby="topic-heading" hidden>
+      <div class="sectionhead"><div><p class="eyebrow">抖音选题研究</p><h2 id="topic-heading"></h2></div><div class="topic-actions"><a id="topic-link" target="_blank" rel="noopener noreferrer" hidden>本次研究链接 ↗</a><span id="topic-state" class="badge"></span></div></div>
+      <div class="topic-body">
+        <p id="topic-meta" class="micro"></p>
+        <div id="topic-evidence"></div>
+        <details id="topic-works"><summary id="topic-works-summary">候选作品</summary><div id="topic-works-list"></div></details>
+        <p id="topic-notes" class="micro" hidden></p>
+        <div id="topic-fast-review" class="fast-review" hidden></div>
+      </div>
+    </section>
+    <section id="discover" class="panel discoveries" aria-labelledby="discover-title" hidden>
+      <div class="sectionhead"><div><h2 id="discover-title">已有样本</h2><p class="micro" id="discover-meta"></p></div><div class="find-actions"><a id="platform-search" target="_blank" rel="noopener noreferrer">抖音站内查看 ↗</a><button id="close-discover" type="button" class="textbutton">收起</button></div></div>
+      <div id="matches"></div>
+    </section>
+    <div class="workspace">
+      <div class="leftrail">
+      <div class="sources panel">
+      <details id="v2ex">
+        <summary>V2EX 社区热榜</summary>
+        <div class="issues-body">
+          <p class="micro">V2EX 热门主题 · 站内讨论热度</p>
+          <div class="issues-toolbar"><span class="micro source-time" role="status"></span><button type="button" class="textbutton refresh-source">刷新热榜</button></div>
+          <div class="source-items"></div>
+        </div>
+      </details>
+      <details id="dcloud">
+        <summary>DCloud 开发者求助</summary>
+        <div class="issues-body">
+          <p class="micro">来自 uni-app 官方 GitHub Issues</p>
+          <div class="issues-toolbar"><span id="issues-time" class="micro source-time" role="status"></span><button id="refresh-issues" type="button" class="textbutton refresh-source">刷新来源</button></div>
+          <div id="issues" class="source-items"></div>
+        </div>
+      </details>
+      </div>
+      <aside class="history panel" aria-labelledby="history-title">
+        <div class="sectionhead"><h2 id="history-title">采集批次</h2><button id="refresh" type="button" class="textbutton">刷新</button></div>
+        <nav id="runs" aria-label="选择采集批次"><p class="empty">正在读取批次…</p></nav>
+      </aside>
+      </div>
+      <section id="detail" class="detail panel" aria-labelledby="run-title" aria-busy="true">
+        <div class="detailhead"><div class="detailtop"><span class="eyebrow" id="origin">批次详情</span><span class="badge" id="run-state" hidden></span></div>
+          <h2 id="run-title">正在读取…</h2><p id="meta" class="meta"></p></div>
+        <div id="metrics" class="metrics"></div>
+        <p id="comparison" class="comparison" hidden></p>
+        <div id="run-fast-review" class="fast-review" hidden></div>
+        <div id="source-warning" class="warning source-warning" hidden><p>该批次使用的官方搜索接口已下线（28001056）。可在 DSH 按选题发现作品，再通过官方 CLI 读评。</p><button id="focus-input" class="textbutton" type="button">返回选题输入框</button></div>
+        <div id="tabs" role="tablist" aria-label="批次内容" hidden>
+          <button type="button" role="tab" id="tab-leads" data-tab="leads" aria-controls="tab-content" aria-selected="true">评论线索</button>
+          <button type="button" role="tab" id="tab-works" data-tab="works" aria-controls="tab-content" aria-selected="false">作品与回复</button>
+          <button type="button" role="tab" id="tab-log" data-tab="log" aria-controls="tab-content" aria-selected="false">采集记录</button>
+        </div>
+        <div id="tab-content" role="tabpanel" aria-labelledby="tab-leads" tabindex="0"></div>
+      </section>
+    </div>
+  </main>
+  <template id="fast-review-template">
+    <button type="button" class="secondary">Fast 深读</button>
+    <p class="micro review-hint"></p>
+    <p class="review-result" role="status" aria-live="polite" hidden></p>
+    <details hidden><summary></summary><ol></ol></details>
+  </template>
+</body>
+</html>

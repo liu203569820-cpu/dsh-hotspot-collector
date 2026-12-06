@@ -77,7 +77,8 @@ def _verify_token(con, value, evidence):
 def review_batch(db, limit=5, *, reprocess=False, for_model=True, cursor=None, platform=None):
     if type(limit) is not int or not 1 <= limit <= 10:
         raise _invalid("每次可读取 1 至 10 条待归组评论。")
-    if platform is not None and platform not in ("douyin", "qqchannel", "weibo", "zhihu", "dcloud", "v2ex"):
+    if platform is not None and platform not in ("douyin", "qqchannel", "weibo", "zhihu", "dcloud", "v2ex",
+                                                "miniprogram_github", "superuser"):
         raise _invalid("请选择已接入的评论来源。")
     with closing(connect(db)) as con, con:
         con.execute("BEGIN")

@@ -1,0 +1,13 @@
+{
+  "daily_estimate_cny": 0.50,
+  "platform_weights": {
+    "douyin": 30,
+    "weibo": 25,
+    "zhihu": 20,
+    "qqchannel": 15,
+    "v2ex": 4,
+    "dcloud": 3,
+    "miniprogram_github": 2,
+    "superuser": 1
+  }
+}

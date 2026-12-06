@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>热点采集器 · 微程计划</title>
+  <title>DSH 热点采集器</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./static/app.css">
   <link rel="stylesheet" href="./static/usage.css">
   <script src="./static/app.js" defer></script>
@@ -15,12 +16,21 @@
     <header class="pagehead">
       <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><h1>热点采集器</h1><p>作品、社区讨论与需求线索</p></div></div>
       <nav aria-label="热点采集器入口" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <a class="secondary" href="./radar?view=range" style="display:inline-grid;place-items:center;text-decoration:none">热点流量地图</a>
         <a class="secondary usage-entry" href="./api/usage" aria-haspopup="dialog">使用方法</a>
         <a class="secondary" href="./problems#sources" style="display:inline-grid;place-items:center;text-decoration:none">跨平台采集</a>
         <a class="secondary" href="./problems" style="display:inline-grid;place-items:center;text-decoration:none">需求地图</a>
         <span class="health" id="health" role="status">连接中</span>
       </nav>
     </header>
+    <section class="needs-preview" aria-labelledby="needs-preview-title">
+      <div class="needs-preview-head">
+        <div><p class="needs-period">近 7 天</p><h2 id="needs-preview-title">需求占比画板</h2></div>
+        <a href="./problems?window=7d" class="needs-map-link">打开完整地图 <span aria-hidden="true">→</span></a>
+      </div>
+      <p id="needs-preview-summary" role="status">正在汇总已采评论…</p>
+      <iframe id="needs-preview-board" title="近 7 天需求占比，点色块查看原评论和原帖"></iframe>
+    </section>
     <form id="collector" class="collect" autocomplete="off">
       <label class="keyword">抖音查询 · 关键词或作品链接<input type="search" id="keyword" name="keyword" placeholder="例如：考试报名，或粘贴抖音视频、图文链接" aria-describedby="input-hint" required></label>
       <label><span id="days-label">已有样本采集时间</span><select id="days"><option value="0">不限时间</option><option value="1">近 1 天</option><option value="7">近 7 天</option><option value="180">近 180 天</option></select></label>

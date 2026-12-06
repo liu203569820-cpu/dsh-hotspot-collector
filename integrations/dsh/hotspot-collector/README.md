@@ -37,6 +37,24 @@
 
 普通采集不会启动模型。「Fast 深读」需在 DSH 内手动触发，最多向经插件核验的 DeepSeek 官方直连通道发送五条脱敏摘录和父评，结果附有原文出处。插件会检查模型与时段条件，实际价格和额度按使用者的账号计算。[DeepSeek 官方计价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 
+## 热点日报和定时任务
+
+- `hotspot_radar_read({"mode":"daily"})` 从本地读取报告。可传北京时间日期，或用 `special` 读取已有专项报告。
+- `hotspot_radar_collect({})` 可返回当天已保存的日报。如需在 DSH 发起新的日常采集，在本机向 DSH 进程提供 `HOTSPOT_RADAR_NETWORK=1` 并重启宿主。单次手动调用会使用已授权平台及公开来源，默认目标是实读 6 篇原帖，来源不足时按实际覆盖返回；重复调用复用批次。读取和采集本身无需模型。
+- `hotspot_radar_publish` 将当前批次的 1–3 条研判写回本地报告，要求提供同一批实际读到的原帖链接。同样的内容可再次提交，冲突版本须人工核对。通过模型撰写研判时按自己的模型账户计费。
+- `/radar?view=range` 汇总日期范围，`/radar?date=YYYY-MM-DD` 查看单日。日常/专项报告与请求回执位于 `outputs/hotspot-radar/`。主数据库默认是 `pipeline/data/workflow.sqlite3`，若启用了独立需求地图副本，也需保留 `pipeline/data/problem-map-preview.json` 及其指向的数据库。迁机请对 SQLite 做一致性备份，账号和 DSH 插件挂载在新机重新配置。
+
+**可选的本机定时。** 安装或打开插件默认不注册日程。确需每天北京时间 07:00 自动采集并运行 DSH 研判时，先确认平台接入和模型费用。向 DSH 进程同时提供 `HOTSPOT_RADAR_NETWORK=1` 和 `HOTSPOT_RADAR_SCHEDULE=1`，再在仓库根目录运行以下 PowerShell 写入当日申请，随后重启 DSH。Windows PowerShell 和 PowerShell 7 均适用。
+
+```powershell
+$dir = New-Item -ItemType Directory -Force -Path '.\outputs\hotspot-radar-deployment'
+$day = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(8)).ToString('yyyy-MM-dd')
+$approval = @{ date = $day; action = 'enable_daily_7' } | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $dir.FullName 'approved.json'), $approval, [Text.UTF8Encoding]::new($false))
+```
+
+申请仅消费一次。默认等待下一个计划时刻；请在 DSH 日程和本地 `outputs/hotspot-radar-deployment/` 回执核对实际创建结果。暂停或删除已经建立的日程须通过 DSH 的日程管理。预算钩子只针对已绑定的晨报会话，按本地规则估算，实际费用取决于提供方。
+
 ## 从本机脚本调用
 
 Python 服务默认监听 `127.0.0.1:18791`。下面示例仅查询已有记录，方便验证接入。

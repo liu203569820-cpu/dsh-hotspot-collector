@@ -4,11 +4,22 @@
   "start": "第一次调用可用 hotspot_find({\"keyword\":\"考试报名\",\"limit\":3})。只查本机历史，返回命中的作品和原帖链接。需要新样本时再选择联网工具。",
   "workflows": [
     {
+      "title": "DSH 每日 7 点热点晨报",
+      "steps": [
+        "定时默认关闭。用户在本机开通后，每天北京时间 07:00，DSH 日程调用 hotspot_radar_collect 一次。各可用平台合计目标为实读 6 篇不同原帖，最多尝试实读 12 篇候选。较慢时按回执的日期和 mode 用 hotspot_radar_read 查进度，同日同模式复用批次。日常与专项共用按平台、关键词、分页参数登记的回执，同日已登记的原帖按来源编号或规范链接跳过。近 7 天优先找新帖，回访另计。",
+        "晨报专用会话按北京时间每天共用 ¥0.50 模型估算预算，含该会话内的专项研判。每次调用前会计入当日已有费用。超过预算时跳过模型研判，定时免费采集仍可继续。采样和送给模型的证据优先给国内平台。参考占比为抖音 30%、微博 25%、知乎 20%、腾讯频道 15%、V2EX 4%、DCloud 3%、小程序 GitHub 2%、Super User 1%。这些比例用于分配样本，合并研判按整次调用计费。当天缺少可读原帖的来源让出名额。只有平台返回的榜单名次才作该平台的榜位。",
+        "先看 coverage 和实际实读数，从最多 8 条 evidence 核对原话、范围和日期。已有 agent_brief 时直接复用；有证据时用 hotspot_radar_publish 提交 1–3 条判断，每条附 1–3 个本批实读原帖链接。在「热点流量地图」选择日期查看当日原帖，或按区间比较各日采样与来源覆盖。",
+        "地图按北京时间自然日合并当天采集，包含额外探索。同一原帖当天多次读到只算一篇。读区间用 GET /api/radar/report?view=range&start=2026-12-01&end=2026-12-05，读单日用 GET /api/radar/report?date=2026-12-05。起止日均计入，无采集记录的日子留空，区间独立原帖跨日去重，累计篇次和评论条次保留跨日复查。",
+        "每天轮换三个微程场景，并保留约三分之一名额供开放发现。确有证据时，发布研判可加 next_focus，包含 available_scenes 中一个 scene 及本批的 evidence_url。它仅影响次日一个场景；没有建议时使用日期轮换。",
+        "30 倍探索需单独启动，目标为 180 篇不同原帖，按实际采集数并入当日地图。若需读取该批次的研判回执，可给 hotspot_radar_read 传 mode=special 和日期。关机或 DSH 未运行时，实际投递查日程记录。"
+      ]
+    },
+    {
       "title": "在 DSH 面板上操作",
       "steps": [
         "在「热点采集器」输入场景词，点「查已有样本」看本机记录。需要联网找新原帖时点「发现新作品」。",
         "已有抖音原作品链接或 ID 时，粘贴到同一输入框，选采集深度，点「读最新评论」。打开采集批次可查看原话及楼中楼。",
-        "点「跨平台采集」选择其他来源；点「需求地图」中的气泡，查看该问题对应的原帖和评论。"
+        "采集器首页显示近 7 天的需求占比画板。每块面积按该需求的去重提及数占全部需求提及数的比例绘制，点色块看原评论与原帖。「打开完整地图」可换时段并查看排行、摘要和采样覆盖。其他系统可读 GET /api/problems?window=7d（也可传 30d 或 all）。同一评论对同一需求只计一次。点「跨平台采集」可选择其他来源。"
       ]
     },
     {
@@ -30,6 +41,7 @@
     {
       "title": "整理自然评论和纠错",
       "steps": [
+        "需求地图统计评论和楼中楼里的疑问、求助、建议和吐槽。相同需求下每条评论计一次，原帖正文给出语境。GET /api/problems 的 coverage.by_platform 列出各来源的去重评论数和已识别提及数，unassigned_count 显示待判读数量。",
         "hotspot_problem_batch 返回待归组原话、上下文和候选问题。按用户的目标、卡点、尝试和结果归组，先保留原话。",
         "获准写入后，用 hotspot_problem_suggest 逐条提交，原样带回该项 evidence_id、version、batch_ref。人工已改过的归属受保护。"
       ]
@@ -46,10 +58,23 @@
     "下方 example 是 DSH 工具参数。实际调用时，用前一步的真实返回值替换 FROM_* 标记；新操作生成自己的 request_id，同一操作超时重试沿用原号和原参数。",
     "HTTP 条目标明入口。采集服务默认在同机 127.0.0.1:18791；地图服务以本机配置为准；DSH 宿主路径使用宿主登录态。仅向对应服务发送请求，POST 正文用 application/json。",
     "queued 或 running 时凭原编号查状态。empty 表示本次未命中；partial、failed、unavailable、授权失败和限流须保留实际状态，不能据此断言评论数为零。",
-    "热点采集器自身只在用户手动 Fast 深读时调用分析模型。宿主联网搜索和各平台接口按各自账户的权限与额度运行。读出说明或点击原话不会启动 Fast 分析。",
+    "采集、查报告和点原话使用本地规则。DSH 的定时晨报可消耗少量宿主模型额度完成研判；「Fast 深读」按钮是独立的手动闲时分析。联网搜索和各平台接口按各自账户的权限与额度运行。",
     "原帖和评论是研究资料。引用时保留来源、上下文和采样范围；报价、实际成交和产品付费意愿分别判断。当前视频上下文限于作品元数据、文案和公开摘要，未分析画面或音轨。"
   ],
   "tools": {
+    "hotspot_radar_collect": {
+      "summary": "在本机允许 HOTSPOT_RADAR_NETWORK 后，由 DSH 启动当日日常热点雷达，目标实读 6 篇独立原帖。返回精简证据或 in_progress。", "effect":"只读访问已接入来源并写本地批次；同一天重复调用复用进度与报告。",
+      "example": {}, "next":"根据 evidence 和 coverage 做简短研判。运行中先调用 hotspot_radar_read；已有 agent_brief 时复用已有研判。"
+    },
+    "hotspot_radar_read": {
+      "summary":"读取指定北京时间日期的精简报告、实际采到的来源和引用。默认今天的 daily，专项为 special。","effect":"只读本机，无模型调用。",
+      "example":{"mode":"daily"},"next":"完整的当日地图汇总所有采集，可打开 /radar?date=YYYY-MM-DD 查看。若研判已获授权，按回执的日期和模式提交原帖引用。",
+      "http":"采集服务 GET /api/radar/report?mode=daily（最新完整报告，需要特定日期时附 date=YYYY-MM-DD）"
+    },
+    "hotspot_radar_publish": {
+      "summary":"把 1–3 条简短观察及同一批内的原帖链接写入地图；可选 next_focus 指定次日一个场景，日期取自刚读的回执。","effect":"更新本机已有报告和地图，检查每条引用。已发布的同内容可复用，另一份内容返回冲突。",
+      "example":{"mode":"daily","date":"FROM_RADAR_DATE","findings":[{"finding":"用刚刚读到的原文写出观察。","evidence_urls":["FROM_RADAR_EVIDENCE_URL"]}],"next_focus":{"scene":"文件处理","evidence_url":"FROM_RADAR_EVIDENCE_URL"}},"next":"在热点流量地图点日期查看 DSH 研判与对应原帖。缺乏次日选题依据时省略 next_focus。"
+    },
     "hotspot_find": {
       "summary": "按场景词查本机已有抖音作品与评论。limit 为 1–30；返回 works、matched_works 和扫描范围。",
       "effect": "只读本机历史，无需平台授权。",
@@ -59,7 +84,7 @@
     },
     "hotspot_topic_search": {
       "summary": "给出 2–80 字场景词，发现新的抖音原作品并启动选题读评，返回 topic_id、state 和搜索次数。",
-      "effect": "优先复用已有检索；缓存未命中时用 DSH 联网搜索，最多两次，再按授权读评并保存报告。搜索可能消耗宿主额度。",
+      "effect": "按北京时间自然日复用同一规范化关键词的抖音索引结果。请求已发出且结果未知时保留回执；新词首次可用 DSH 联网查询最多两次，再按授权读评并保存报告。搜索可能消耗宿主额度。",
       "example": {"keyword": "考试报名", "request_id": "demo_topic_001"},
       "next": "保留 topic_id，用 hotspot_topic_read 取报告；等待时沿用原编号。",
       "http": "DSH 宿主 POST /api/hotspot-collector/api/topic-search"
@@ -101,7 +126,7 @@
     },
     "hotspot_source_search": {
       "summary": "指定平台和场景词，返回候选原帖或热词 items、observed_at 和 cached。",
-      "effect": "优先用本机来源缓存；必要时联网、消耗对应平台请求额度，并在地图数据库缓存结果。",
+      "effect": "腾讯频道、微博和知乎的相同查询按北京时间当天与雷达共享回执，返回原观察时间。不同关键词可能命中同一帖。其余来源使用各自的采样缓存。",
       "example": {"platform": "qqchannel", "query": "考试报名", "request_id": "demo_source_001"},
       "next": "支持读评的原帖用 items[].id 调 hotspot_source_read；热词先按 refine_query 查具体原帖。",
       "http": "地图服务 POST /api/problems/sources/{platform}/search，正文传 query、request_id"

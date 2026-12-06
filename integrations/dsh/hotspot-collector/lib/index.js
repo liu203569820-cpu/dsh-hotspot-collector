@@ -6,14 +6,17 @@ import {setTimeout as delay} from "node:timers/promises";
 import {makeTopicSearch} from "./topic-search.js";
 import {makeFastReview, offPeakWindow} from "./fast-review.js";
 import {makeFastCompletion, fastRouteStatus} from "./fast-provider.js";
+import {radarTools} from "./radar-tools.js";
+import {activateRadarSetup} from "./radar-deployment.js";
+import {activateRadarBudget} from "./radar-budget.js";
 
 export const name = "weicheng-hotspot-collector";
 export const inject = ["webServer", "connection", "tools"];
 const base = "/api/hotspot-collector";
-const usage = JSON.parse(readFileSync(new URL("./usage.json", import.meta.url), "utf8"));
+const usageFile = new URL("./usage.json", import.meta.url);
 const service = "http://127.0.0.1:18791";
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
-const safeGet = /^\/(?:|static\/(?:app|usage)\.(?:js|css)|api\/(?:health|discover|sources\/(?:dcloud|v2ex)|topics\/[a-zA-Z0-9_-]{1,128}|runs(?:\/[a-zA-Z0-9_-]{1,128}(?:\/leads)?)?))$/;
+const safeGet = /^\/(?:|radar|static\/(?:app|usage)\.(?:js|css)|api\/(?:health|discover|radar\/report|sources\/(?:dcloud|v2ex)|topics\/[a-zA-Z0-9_-]{1,128}|runs(?:\/[a-zA-Z0-9_-]{1,128}(?:\/leads)?)?))$/;
 const publicRefresh = /^\/api\/sources\/(?:dcloud|v2ex)\/refresh$/;
 const mapGet = /^\/(?:problems|static\/problems\.(?:js|css)|api\/problems(?:\/[a-zA-Z0-9_-]{1,128}|\/review\/batch)?)$/;
 const mapPost = /^\/api\/problems\/(?:sync|review\/edit)$/;
@@ -119,8 +122,11 @@ export function makeHandler(connection, toolRegistry, getMapService = mapService
     const route = path.slice(base.length);
     res.setHeader("link", '<' + base + '/api/usage>; rel="help"');
     if (req.method === "GET" && route === "/api/usage") {
+      let guide;
+      try { guide = readFileSync(usageFile, "utf8"); }
+      catch { return json(res, 503, "hotspot_help_unavailable"); }
       res.writeHead(200, {"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
-      res.end(JSON.stringify(usage));
+      res.end(guide);
       return;
     }
     if (req.method === "GET" && route === "/api/fast-review/status") {
@@ -247,8 +253,8 @@ function makeTool(name, description, properties, required, execute, modelView = 
   };
 }
 
-function topicReceipt({topic_id, state, summary, provider, query_count, cache_hit}) {
-  return {topic_id, state, summary, provider, query_count, cache_hit};
+function topicReceipt({topic_id, state, summary, provider, query_count, cache_hit, index_state}) {
+  return {topic_id, state, summary, provider, query_count, cache_hit, ...(index_state && {index_state})};
 }
 
 // The sidecar has already ranked excerpts for relevance within each work. Rotate
@@ -303,17 +309,19 @@ export async function fastEvidence({topic_id,run_id}, read = api) {
 }
 
 export function apply(ctx) {
+  activateRadarSetup(ctx, workspace);
   const research = makeTopicSearch(()=>ctx.get("web"),async(path, payload)=>{
     try { return await api(path,payload); } catch (error) {
       if (!payload && error.status === 404 && path.startsWith("/api/topics/by-request/")) return null;
       throw error;
     }
-  });
+  },{ledgerFile:join(workspace,"outputs","hotspot-radar-deployment","douyin-topic-search.sqlite3")});
   const fastReview = makeFastReview({getEvidence:fastEvidence,complete:makeFastCompletion(ctx)});
   const handler = makeHandler(() => ctx.get("connection"),()=>ctx.tools,mapService,fastReview,()=>fastRouteStatus(ctx));
   ctx.effect(() => ctx.webServer.register({kind:"prefix",path:base,handler}));
   ctx.tools.register(makeTool("hotspot_help","热点采集器使用方法。首次调用传 {} 查看流程；指定 tool 可查参数、示例、影响和下一步。只读本地说明。",
     {tool:{type:"string",description:"热点业务工具的完整名称，例如 hotspot_find。省略则返回使用流程。"}},[],({tool}={})=>{
+      const usage = JSON.parse(readFileSync(usageFile, "utf8"));
       const tools = Object.keys(usage.tools);
       if (tool === undefined) {
         const {title,version,start,workflows,rules} = usage;
@@ -324,6 +332,21 @@ export function apply(ctx) {
       }
       return {tool,...usage.tools[tool],parameters:ctx.tools.get(tool).parameters};
     }));
+  const radar = radarTools(workspace);
+  activateRadarBudget(ctx, workspace, radar.collect);
+  const reportChoice = {mode:{type:"string",enum:["daily","special"]},
+    date:{type:"string",description:"报告的北京时间日期，如 2026-12-05；默认今天。"}};
+  ctx.tools.register(makeTool("hotspot_radar_collect","用户在本机允许 HOTSPOT_RADAR_NETWORK 后，启动当天一次限量日常采集，生成流量地图，返回给 DSH 撰写晨报的小份证据。相同日期复用；较慢时用 hotspot_radar_read 查询。",
+    {},[],radar.collect));
+  ctx.tools.register(makeTool("hotspot_radar_read","从本地读取每日或专项流量地图的精简证据和来源覆盖。默认北京时间今天、daily。只读，不发起新采集。",
+    reportChoice,[],radar.read));
+  ctx.tools.register(makeTool("hotspot_radar_publish","将 DSH 根据本批原帖提出的一至三条有引用的判断写入已有地图。报告日期和 mode 必须与读取的证据一致。",
+    {...reportChoice,next_focus:{type:"object",description:"可选。指定下一日重点复查的一个场景和来自本批的证据链接。",
+      properties:{scene:{type:"string"},evidence_url:{type:"string"}},required:["scene","evidence_url"],additionalProperties:false},
+      findings:{type:"array",minItems:1,maxItems:3,items:{type:"object",
+      properties:{finding:{type:"string"},evidence_urls:{type:"array",minItems:1,maxItems:3,items:{type:"string"}}},
+      required:["finding","evidence_urls"],additionalProperties:false}}},
+    ["date","mode","findings"],radar.publish));
   const platform = {type:"string",enum:["qqchannel","weibo","zhihu","dcloud","v2ex"]};
   for (const [action, field, description] of [
     ["search","query","按场景从指定官方来源发现原帖。腾讯频道需关键词；DCloud、V2EX 只筛选当前来源列表。"],

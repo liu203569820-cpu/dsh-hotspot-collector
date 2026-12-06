@@ -52,9 +52,9 @@ def test_comment_sample_keeps_parent_links(monkeypatch):
 
 def test_trending_queries_available_catalog_before_business_read(monkeypatch):
     calls = wire(monkeypatch, TRIAL, {"commands": [{"action": "hot_word/biz"}]},
-                 {"data": [{"word": "报名 照片", "id": "1"}, {"word": "报名 照片", "id": "2"}]})
+                 {"data": [{"word": ""}, {"word": "报名 照片", "id": "1"}, {"word": "报名 照片", "id": "2"}]})
     item, = weibo.search("")
-    assert item["refine_query"] == "报名 照片" and item["can_read"] is False
+    assert item["refine_query"] == "报名 照片" and item["rank"] == 2 and item["can_read"] is False
     assert item["id"].startswith("hot:") and item["url"].startswith("https://s.weibo.com/weibo?q=")
     assert calls[-1] == ("search", "hot_word/biz")
     with pytest.raises(RuntimeError, match="ID 无效"):

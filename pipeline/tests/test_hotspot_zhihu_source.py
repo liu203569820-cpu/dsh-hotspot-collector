@@ -37,12 +37,12 @@ def test_trending_only_request_and_origin_validation(monkeypatch):
         calls.append(path)
         if path == "quota":
             return [{"APIID": "hot_list", "RemainingQuota": 1}]
-        return {"Items": [{"Url": "https://zhuanlan.zhihu.com/p/5", "Title": "热榜"},
-                          {"Url": "https://www.zhihu.com@elsewhere.example/question/42", "Title": "无效"}]}
+        return {"Items": [{"Url": "https://www.zhihu.com@elsewhere.example/question/42", "Title": "无效"},
+                          {"Url": "https://zhuanlan.zhihu.com/p/5", "Title": "热榜"}]}
 
     monkeypatch.setattr(zhihu, "_get", fetch)
     item, = zhihu.search("")
-    assert item["id"] == "p:5" and calls == ["quota", "content/hot_list"]
+    assert item["id"] == "p:5" and item["rank"] == 2 and calls == ["quota", "content/hot_list"]
     assert zhihu.read(item["id"])["post"]["url"] == item["url"]
 
 

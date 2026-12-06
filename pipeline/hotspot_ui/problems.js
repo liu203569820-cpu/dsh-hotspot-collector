@@ -12,12 +12,17 @@ const states = {
   unverified: "未核验", inquiry: "待查", guide_only: "说明已足够",
   official_only: "仅官方能处理", execution_friction: "执行遇阻", candidate: "工具候选",
 };
-let windowKey = "7d";
+const entry = new URLSearchParams(location.search);
+const boardPreview = entry.get("embed") === "board" && window.parent !== window;
+document.documentElement.classList.toggle("board-preview", boardPreview);
+let windowKey = ["7d", "30d", "all"].includes(entry.get("window")) ? entry.get("window") : "all";
+let chartView = "all";
 let overview;
 let focusedBy;
 let currentProblem = null;
 let requestVersion = 0;
 let detailVersion = 0;
+let overviewLoading = false;
 const pendingOperations = new Map();
 
 function element(tag, className, text) {
@@ -110,9 +115,179 @@ function bubbleRadius(issue, scale) {
   return scale * Math.pow(issue.mention_count, 0.25);
 }
 
+const shareFormat = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 2});
+let boardTiles = [];
+
+// Split the longest side in proportion to the mentions on either side of the cut.
+// Cell coordinates share exactly the same edges even when the board changes shape.
+function layoutDemandBoard() {
+  const board = get("demand-board");
+  const width = board.clientWidth;
+  const height = board.clientHeight;
+  if (!width || !height || !boardTiles.length) return;
+  function partition(start, end, x, y, w, h) {
+    if (end === start + 1) {
+      const cell = boardTiles[start].button;
+      cell.style.left = (x / width * 100) + "%";
+      cell.style.top = (y / height * 100) + "%";
+      cell.style.width = (w / width * 100) + "%";
+      cell.style.height = (h / height * 100) + "%";
+      cell.dataset.size = w < 65 || h < 38 ? "tiny" : w < 105 || h < 57 ? "small"
+        : w < 155 || h < 85 ? "medium" : "large";
+      return;
+    }
+    const base = start ? boardTiles[start - 1].cumulative : 0;
+    const total = boardTiles[end - 1].cumulative - base;
+    let split = start + 1;
+    while (split + 1 < end && Math.abs(boardTiles[split].cumulative - base - total / 2) <
+           Math.abs(boardTiles[split - 1].cumulative - base - total / 2)) split++;
+    const fraction = (boardTiles[split - 1].cumulative - base) / total;
+    if (w >= h) {
+      const cut = w * fraction;
+      partition(start, split, x, y, cut, h);
+      partition(split, end, x + cut, y, w - cut, h);
+    } else {
+      const cut = h * fraction;
+      partition(start, split, x, y, w, cut);
+      partition(split, end, x, y + cut, w, h - cut);
+    }
+  }
+  partition(0, boardTiles.length, 0, 0, width, height);
+}
+
+function drawDemandBoard(issues) {
+  const board = get("demand-board");
+  const summary = get("demand-board-summary");
+  const total = issues.reduce((sum, issue) => sum + issue.mention_count, 0);
+  board.hidden = !total;
+  summary.hidden = !total;
+  summary.textContent = number.format(issues.length) + " 项需求 · 共 " + number.format(total) + " 次提及";
+  // The overview is ranked by descending per-issue distinct comment count.
+  const highest = issues[0]?.mention_count || 0;
+  let cumulative = 0;
+  boardTiles = issues.map(issue => {
+    const weight = issue.mention_count;
+    cumulative += weight;
+    const share = shareFormat.format(weight / total);
+    const button = boardPreview ? element("a", "treemap-cell") : titleButton(issue, "treemap-cell");
+    if (boardPreview) {
+      button.href = "./problems?" + new URLSearchParams({window: windowKey, issue: issue.id});
+      button.target = "_parent";
+    }
+    button.dataset.problemId = issue.id;
+    button.dataset.weight = weight;
+    button.dataset.level = weight <= 1 && issues.length > 1 ? "base" : weight === highest ? "lead"
+      : weight >= highest * 0.65 ? "high" : "mid";
+    setIssueState(button, issue);
+    button.title = issue.title + " · " + number.format(weight) + " 次提及 · " + share;
+    button.setAttribute("aria-label", button.title + "，查看原话和原帖");
+    button.replaceChildren(element("strong", "treemap-label", issue.title),
+      element("span", "treemap-value", number.format(weight) + " 次 · " + share));
+    return {button, cumulative};
+  });
+  board.replaceChildren(...boardTiles.map(tile => tile.button));
+  layoutDemandBoard();
+}
+
+new ResizeObserver(layoutDemandBoard).observe(get("demand-board"));
+
+function drawRanking(issues) {
+  const list = get("rank-list");
+  const heading = get("summary-lead");
+  const caption = get("summary-caption");
+  const scope = get("summary-scope");
+  const empty = get("rank-empty");
+  const more = get("rank-more");
+  const comments = overview.coverage?.distinct_comments || 0;
+  const matched = overview.summary?.mentioned_comments;
+  const fmt = value => number.format(value);
+  const ranked = issues; // The API sorts by distinct comment count, including tied results.
+  list.replaceChildren();
+  scope.replaceChildren();
+  scope.append(element("span", "", "已采评论及回复 " + fmt(comments) + " 条"));
+  if (Number.isInteger(matched)) scope.append(element("span", "", fmt(matched) + " 条提及 " + fmt(ranked.length) + " 项需求"));
+  if (Number.isInteger(overview.unassigned_count)) scope.append(element("span", "", "待判读 " + fmt(overview.unassigned_count) + " 条"));
+  const platforms = Object.entries(overview.coverage?.by_platform || {}).sort((a,b) => b[1].distinct_comments - a[1].distinct_comments);
+  get("coverage-sources").hidden = !platforms.length;
+  const breakdown = get("coverage-platforms");
+  breakdown.replaceChildren();
+  for (const [key, counts] of platforms) {
+    breakdown.append(element("li", "", (sourceLabels[key] || key) + " · 已采 " + fmt(counts.distinct_comments) +
+      " 条，其中 " + fmt(counts.mentioned_comments) + " 条已计入需求"));
+  }
+  empty.hidden = ranked.length > 0;
+  const limit = 5;
+  more.hidden = ranked.length <= limit;
+  more.textContent = "查看全部 " + fmt(ranked.length) + " 项需求 ↓";
+  if (!ranked.length) {
+    heading.textContent = comments ? "尚未识别出具体需求" : "此时段暂无评论样本";
+    caption.textContent = comments ? "现有样本尚未归入具体需求，暂无可比较的提及数。" : "采到可归组的评论后，这里会自动显示需求和提及数。";
+    empty.textContent = "暂无可排列的需求。";
+    return;
+  }
+  const first = ranked[0];
+  const leaders = ranked.filter(issue => issue.mention_count === first.mention_count);
+  if (leaders.length === 1) {
+    heading.textContent = first.title;
+    caption.textContent = "当前提及最多，共 " + fmt(first.mention_count) + " 条评论，来自 " + fmt(first.work_count) + " 篇原帖。" +
+      (first.mention_count === 1 ? "目前只有这一次提及。" : "");
+  } else if (first.mention_count === 1) {
+    heading.textContent = "各项需求均只有 1 条提及";
+    caption.textContent = "已发现 " + fmt(leaders.length) + " 项需求，目前没有一项在多条评论中重复出现。";
+  } else {
+    heading.textContent = leaders.length <= 2 ? leaders.map(issue => issue.title).join("、") : fmt(leaders.length) + " 项需求并列第一";
+    caption.textContent = (leaders.length > 2 ? "包括“" + first.title + "”等，" : "两项并列第一，") +
+      "各有 " + fmt(first.mention_count) + " 条评论提及。";
+  }
+  let rank = 0;
+  for (const [index, issue] of ranked.slice(0, limit).entries()) {
+    if (index === 0 || issue.mention_count !== ranked[index - 1].mention_count) rank = index + 1;
+    const tied = issue.mention_count === ranked[index - 1]?.mention_count || issue.mention_count === ranked[index + 1]?.mention_count;
+    const row = element("li");
+    const button = element("button", "rank-row");
+    button.type = "button";
+    button.dataset.problemId = issue.id;
+    setIssueState(button, issue);
+    const position = element("span", "rank-position", String(rank).padStart(2, "0"));
+    if (rank === 1) position.classList.add("leading");
+    const data = element("span", "rank-data");
+    const line = element("span", "rank-line");
+    line.append(element("strong", "rank-name", issue.title));
+    const count = element("span", "rank-count", fmt(issue.mention_count));
+    line.append(count);
+    const track = element("span", "rank-track");
+    track.setAttribute("aria-hidden", "true");
+    const bar = element("span", "rank-fill");
+    bar.style.width = (issue.mention_count / first.mention_count * 100) + "%";
+    track.append(bar);
+    data.append(line, track);
+    button.append(position, data);
+    button.setAttribute("aria-label", (tied ? "并列" : "") + "第 " + rank + "，" + issue.title + "，" + issue.mention_count + " 条评论，查看原话");
+    button.addEventListener("click", () => showIssue(issue.id, button));
+    row.append(button);
+    list.append(row);
+  }
+}
+
 function plotChart(issues) {
   const canvas = get("author-chart");
   canvas.replaceChildren();
+  const compare = chartView === "authors";
+  get("chart-title").textContent = compare ? "跨作者复现" : "需求占比画板";
+  get("chart-circle").hidden = !compare || !issues.length;
+  get("bubble-empty").hidden = issues.length > 0;
+  get("chart-note").hidden = true;
+  get("chart-description").textContent = compare
+    ? "越靠中心，涉及的已知原帖作者越多。气泡大小表示提及数，作者待核的需求另列。"
+    : "每块代表一项需求。提及越多，占地越大。点开可看评论原话和原帖。";
+  if (!compare) {
+    get("unknown-lane").hidden = true;
+    get("unknown-bubbles").replaceChildren();
+    drawDemandBoard(issues);
+    return;
+  }
+  get("demand-board").hidden = true;
+  get("demand-board-summary").hidden = true;
   const center = {x: 320, y: 192};
   const outer = 154;
   for (const count of [1, 2, 5, 10]) {
@@ -170,10 +345,11 @@ function plotChart(issues) {
   const lane = get("unknown-bubbles");
   lane.replaceChildren();
   get("unknown-lane").hidden = !unknown.length;
+  get("bubble-group-label").textContent = "原帖作者待核 · " + number.format(unknown.length) + " 项";
   for (const issue of unknown) {
     const button = titleButton(issue, "unknown-bubble");
     button.dataset.problemId = issue.id;
-    button.setAttribute("aria-label", issue.title + "，" + issue.mention_count + " 条评论，作者待核");
+    button.setAttribute("aria-label", issue.title + "，" + issue.mention_count + " 条评论，原帖作者" + authorLabel(issue));
     setIssueState(button, issue);
     const bubble = element("span", "unknown-symbol", issue.mention_count);
     bubble.style.setProperty("--bubble-size", 2 * bubbleRadius(issue, scale) + "px");
@@ -192,12 +368,13 @@ function draw() {
   const issues = overview.issues || [];
   const mentions = issues.filter(issue => issue.mention_count > 0);
   const issueIndex = new Map(issues.map(issue => [issue.id, issue]));
-  get("preview").hidden = overview.preview !== true;
+  get("preview").hidden = overview.preview !== true || overview.live_map === true;
   for (const [label, key] of [["attempted", "attempted_works"], ["successful", "successful_works"], ["text", "text_works"]]) {
     get(label + "-works").textContent = number.format(overview.coverage?.[key] || 0);
   }
   get("unassigned-count").textContent = number.format(overview.unassigned_count || 0);
   get("no-known").textContent = issues.length ? "暂无已核实的原帖作者" : "此时间段暂无问题气泡";
+  drawRanking(mentions);
   plotChart(mentions);
   const table = get("problem-table");
   table.replaceChildren();
@@ -231,27 +408,63 @@ function draw() {
   get("queue-empty").hidden = queue.childElementCount > 0;
 }
 
-async function loadOverview() {
+async function loadOverview(quiet = false) {
   const revision = ++requestVersion;
-  message("map-message", "正在读取本机样本…");
+  overviewLoading = true;
+  if (!quiet) {
+    get("demand-overview").setAttribute("aria-busy", "true");
+    message("map-message", "正在更新需求统计…");
+  }
   try {
     const result = await api("problems?window=" + windowKey);
     if (revision !== requestVersion) return;
+    const same = quiet && overview && overview.window === result.window &&
+      overview.snapshot_revision === result.snapshot_revision && overview.start_at === result.start_at &&
+      JSON.stringify([overview.summary, overview.issues, overview.coverage, overview.unassigned_count]) ===
+      JSON.stringify([result.summary, result.issues, result.coverage, result.unassigned_count]);
     overview = result;
-    draw();
-    message("map-message", "按首次观察时间统计 · 数据截至北京时间 " + localTime(result.as_of));
+    if (!same) {
+      if (boardPreview) plotChart(result.issues.filter(issue => issue.mention_count > 0));
+      else draw();
+    }
+    if (boardPreview && location.origin !== "null") window.parent.postMessage({
+      type: "dsh-demand-board-overview", summary: result.summary, coverage: result.coverage,
+      issues: result.issues.slice(0, 3), issueCount: result.issues.length, unassignedCount: result.unassigned_count,
+    }, location.origin);
+    for (const node of document.querySelectorAll(".chart-card, .queue-card, .table-card, .coverage")) node.hidden = false;
+    get("sample-stamp").textContent = "北京时间 " + localTime(result.as_of) + " 汇总";
+    message("map-message", "");
   } catch (error) {
-    if (revision === requestVersion) message("map-message", error.message, true);
+    if (revision !== requestVersion) return;
+    if (!overview || overview.window !== windowKey) {
+      overview = null;
+      for (const node of document.querySelectorAll(".chart-card, .queue-card, .table-card, .coverage")) node.hidden = true;
+      get("summary-lead").textContent = "需求统计暂未载入";
+      get("summary-caption").textContent = "";
+      get("summary-scope").replaceChildren();
+      get("rank-list").replaceChildren();
+      get("rank-more").hidden = get("rank-empty").hidden = true;
+      get("sample-stamp").textContent = "";
+    }
+    message("map-message", error.message, true);
+    if (boardPreview && location.origin !== "null") window.parent.postMessage({type: "dsh-demand-board-error"}, location.origin);
+  } finally {
+    if (revision === requestVersion) {
+      overviewLoading = false;
+      get("demand-overview").setAttribute("aria-busy", "false");
+    }
   }
 }
 
-const sourceLabels = {douyin:"抖音", qqchannel:"腾讯频道", weibo:"微博", zhihu:"知乎", dcloud:"GitHub", v2ex:"V2EX"};
+const sourceLabels = {douyin:"抖音", qqchannel:"腾讯频道", weibo:"微博", zhihu:"知乎", dcloud:"DCloud · GitHub", v2ex:"V2EX", miniprogram_github:"小程序 GitHub", superuser:"Super User"};
 const originalPatterns = {
   douyin: /^https:\/\/www\.douyin\.com\/(?:video|note)\/[0-9]+\/?$/,
   qqchannel: /^https:\/\/pd\.qq\.com\/s\/[\w-]+\/?$/,
   weibo: /^https:\/\/m\.weibo\.cn\/detail\/[0-9]+\/?$/,
   zhihu: /^https:\/\/(?:www\.zhihu\.com\/(?:question\/[0-9]+(?:\/answer\/[0-9]+)?|answer\/[0-9]+)|zhuanlan\.zhihu\.com\/p\/[0-9]+)\/?$/,
   dcloud: /^https:\/\/github\.com\/dcloudio\/uni-app\/issues\/[0-9]+\/?$/,
+  miniprogram_github: /^https:\/\/github\.com\/(?:NervJS\/taro|Tencent\/tdesign-miniprogram|wechat-miniprogram\/miniprogram-simulate)\/issues\/[0-9]+\/?$/i,
+  superuser: /^https:\/\/superuser\.com\/questions\/[0-9]+(?:\/[a-zA-Z0-9_%~-]+)?\/?$/,
   v2ex: /^https:\/\/www\.v2ex\.com\/t\/[0-9]+\/?$/,
 };
 function originalLink(raw, platform = "douyin") {
@@ -286,9 +499,26 @@ function evidenceCard(item) {
   if (item.comment_id) meta.push("评论 " + item.comment_id);
   if (item.parent_id) meta.push("父评 " + item.parent_id);
   if (item.run_id) meta.push("采样批次 " + item.run_id);
-  if (item.assigned_by) meta.push(item.assigned_by === "human" ? "人工归组" : "AI 归组");
+  const classifiedBy = item.assignment_method === "rule" ? "规则" : item.assigned_by === "human" ? "人工" : "AI";
+  if (item.assigned_by) meta.push(classifiedBy + "归组");
   if (item.role === "context") meta.push("仅作上下文");
   if (meta.length) card.append(element("p", "evidence-meta", meta.join(" · ")));
+  if (item.platform === "superuser" && item.attribution) {
+    const credit = element("p", "evidence-meta", "原评论署名：" + item.attribution + " · ");
+    if (/^https:\/\/creativecommons\.org\/licenses\/by-sa\/(?:2\.5|3\.0|4\.0)\/$/.test(item.license_url)) {
+      const license = element("a", "", item.license || "查看许可");
+      Object.assign(license, {href:item.license_url, target:"_blank", rel:"noopener noreferrer"});
+      credit.append(license);
+    } else {
+      credit.append(document.createTextNode(item.license || "许可见原帖"));
+    }
+    if (/^https:\/\/superuser\.com\/questions\/[0-9]+#comment[0-9]+_[0-9]+$/.test(item.comment_url)) {
+      const original = element("a", "", "查看原评论 ↗");
+      Object.assign(original, {href:item.comment_url, target:"_blank", rel:"noopener noreferrer"});
+      credit.append(document.createTextNode(" · "), original);
+    }
+    card.append(credit);
+  }
   if (item.quote && item.quote !== item.text) card.append(element("p", "micro", "归组依据 · " + item.quote));
   if (item.fields && Object.values(item.fields).some(Boolean)) {
     const findings = element("dl", "evidence-findings");
@@ -296,7 +526,7 @@ function evidenceCard(item) {
     for (const [key, label] of Object.entries(labels)) {
       findings.append(element("dt", "", label), element("dd", "", item.fields[key] || "未知"));
     }
-    card.append(element("p", "micro", item.assigned_by === "human" ? "人工归纳" : "AI 归纳"), findings);
+    card.append(element("p", "micro", classifiedBy + "归纳"), findings);
   }
   return card;
 }
@@ -666,7 +896,17 @@ get("grey-closed").addEventListener("change", () => {
     node.classList.toggle("closed-grey", get("grey-closed").checked && ["guide_only", "official_only"].includes(node.dataset.status));
   }
 });
+for (const button of document.querySelectorAll("[data-chart]")) {
+  button.addEventListener("click", () => {
+    chartView = button.dataset.chart;
+    for (const view of document.querySelectorAll("[data-chart]")) {
+      view.setAttribute("aria-pressed", String(view === button));
+    }
+    if (overview) plotChart(overview.issues.filter(issue => issue.mention_count > 0));
+  });
+}
 for (const button of document.querySelectorAll("[data-window]")) {
+  button.setAttribute("aria-pressed", String(button.dataset.window === windowKey));
   button.addEventListener("click", async () => {
     if (button.dataset.window === windowKey) return;
     windowKey = button.dataset.window;
@@ -689,4 +929,19 @@ get("sync-samples").addEventListener("click", async event => {
     button.disabled = false;
   }
 });
-loadOverview();
+async function openMap() {
+  await loadOverview();
+  const id = entry.get("issue");
+  if (location.hash === "#sources") get("sources").scrollIntoView();
+  else if (id && id.length <= 256) await showIssue(id,
+    Array.from(document.querySelectorAll(".treemap-cell")).find(cell => cell.dataset.problemId === id));
+}
+
+function refreshVisible() {
+  if (document.visibilityState !== "visible" || overviewLoading || dialog.open ||
+      document.querySelector("dialog[open]") || document.activeElement?.matches("input, textarea, select")) return;
+  loadOverview(true);
+}
+document.addEventListener("visibilitychange", refreshVisible);
+window.setInterval(refreshVisible, 60_000);
+openMap();

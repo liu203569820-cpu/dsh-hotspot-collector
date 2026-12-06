@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS need_comment (
 );
 CREATE INDEX IF NOT EXISTS need_comment_parent ON need_comment(platform, work_id, parent_id);
 CREATE INDEX IF NOT EXISTS need_comment_first_seen ON need_comment(first_seen);
+CREATE TABLE IF NOT EXISTS need_credit (
+    evidence_id TEXT PRIMARY KEY REFERENCES need_comment(evidence_id),
+    comment_url TEXT NOT NULL, attribution TEXT NOT NULL, license TEXT NOT NULL, license_url TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS need_run (
     run_id TEXT PRIMARY KEY, origin TEXT NOT NULL, report_hash TEXT NOT NULL, observed_at TEXT NOT NULL
 );
@@ -63,6 +67,9 @@ CREATE TABLE IF NOT EXISTS need_assignment (
     quote TEXT NOT NULL DEFAULT '', fields_json TEXT NOT NULL DEFAULT '{}',
     version INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (evidence_id, problem_id)
+);
+CREATE TABLE IF NOT EXISTS need_rule_problem (
+    rule_key TEXT PRIMARY KEY, problem_id TEXT NOT NULL REFERENCES need_problem(problem_id)
 );
 CREATE INDEX IF NOT EXISTS need_assignment_problem ON need_assignment(problem_id, evidence_id);
 CREATE TABLE IF NOT EXISTS need_review (
@@ -372,11 +379,13 @@ def _snapshot(conn, start, as_of):
             lists["sample_days"].add(_date(row["observed_at"]).astimezone(LOCAL_TZ).date())
     coverage = {key: len(value) for key, value in lists.items()}
     evidence = {row["evidence_id"]: row for row in conn.execute(
-        """SELECT c.*,w.author_key,w.work_url,w.title AS work_title,rv.state,rv.fingerprint,
+        """SELECT c.*,w.author_key,w.work_url,w.title AS work_title,rv.state,rv.fingerprint,rv.model_version,
+                  credit.comment_url,credit.attribution,credit.license,credit.license_url,
                   (SELECT s.run_id FROM need_comment_seen s JOIN need_run r USING(run_id)
                    WHERE s.evidence_id=c.evidence_id ORDER BY r.observed_at,r.run_id LIMIT 1) AS run_id
            FROM need_comment c JOIN need_work w USING(platform,work_id)
-           LEFT JOIN need_review rv USING(evidence_id) WHERE """ + _window_clause("c.first_seen"), bounds)}
+           LEFT JOIN need_review rv USING(evidence_id) LEFT JOIN need_credit credit USING(evidence_id)
+           WHERE """ + _window_clause("c.first_seen"), bounds)}
     coverage["distinct_comments"] = len(evidence)
     pending = sum(row["state"] not in TERMINAL_REVIEW or row["fingerprint"] != row["version"] for row in evidence.values())
     problems = {row["problem_id"]: row for row in conn.execute("SELECT * FROM need_problem")}
@@ -399,6 +408,7 @@ def _issue(row, group, evidence):
     data = {key: row[key] for key in ("title", "category", "description", "exclusion", "status", "status_note",
                                      "version", "queue_position", "queue_reason")}
     return {**data, "id": row["problem_id"], "mention_count": len(mentions),
+            "automatic_mention_count": sum(_method(group[item["evidence_id"]], item) == "rule" for item in mentions),
             "work_count": len({(item["platform"], item["work_id"]) for item in mentions}),
             "known_author_count": len(known) if known else None, "unknown_author_work_count": len(unknown)}
 
@@ -409,6 +419,12 @@ def _revision(conn):
     return f"{imported}.{edited}"
 
 
+def _method(assignment, item):
+    if assignment["assigned_by"] == "ai" and (item["model_version"] or "").startswith("local-demand-rules-"):
+        return "rule"
+    return assignment["assigned_by"]
+
+
 def overview(db, window="7d", now_utc=None):
     start, end, as_of = _range(window, now_utc)
     with closing(connect(db)) as conn:
@@ -416,12 +432,28 @@ def overview(db, window="7d", now_utc=None):
         coverage, pending, evidence, problems, canonical, groups = _snapshot(conn, start, as_of)
         issues = [_issue(problems[pid], group, evidence) for pid, group in groups.items()
                   if any(row["role"] == "mention" for row in group.values())]
-        issues.sort(key=lambda row: (-row["mention_count"], -(row["known_author_count"] or 0), row["id"]))
+        issues.sort(key=lambda row: (-row["mention_count"], -row["work_count"], -(row["known_author_count"] or 0), row["id"]))
+        leading = issues[0]["mention_count"] if issues else 0
+        leaders = [row["id"] for row in issues if row["mention_count"] == leading]
+        mentioned = {eid for group in groups.values() for eid, link in group.items() if link["role"] == "mention"}
+        # Count evidence once per platform even if one comment mentions two needs.
+        sources = {}
+        for eid, item in evidence.items():
+            counts = sources.setdefault(item["platform"], {"distinct_comments":0, "mentioned_comments":0})
+            counts["distinct_comments"] += 1
+            if eid in mentioned:
+                counts["mentioned_comments"] += 1
+        coverage["by_platform"] = sources
+        auto = {eid for group in groups.values() for eid, link in group.items()
+                if link["role"] == "mention" and _method(link, evidence[eid]) == "rule"}
+        summary = {"ranked_issues":len(issues), "mentioned_comments":len(mentioned), "automatic_mentions":len(auto),
+                   "leading_mentions":leading, "leader_ids":leaders, "leader_count":len(leaders)}
         queue = [{"id": pid, "title": row["title"], "position": row["queue_position"], "reason": row["queue_reason"]}
                  for pid, row in problems.items() if canonical[pid] == pid and row["queue_position"] is not None]
         queue.sort(key=lambda row: (row["position"], row["id"]))
         return {"snapshot_revision": _revision(conn), "window": window, "start_at": start, "end_at": end,
-                "as_of": as_of, "coverage": coverage, "unassigned_count": pending, "issues": issues, "queue": queue}
+                "as_of": as_of, "coverage": coverage, "unassigned_count": pending, "issues": issues, "queue": queue,
+                "summary":summary}
 
 
 def detail(db, problem_id, window="7d", cursor=None, now_utc=None):
@@ -452,6 +484,9 @@ def detail(db, problem_id, window="7d", cursor=None, now_utc=None):
                     replies.append(record)
             record = {key: item[key] for key in (*public_columns, "version", "run_id", "platform", "work_id", "work_url", "work_title")}
             record.update({key: assignment[key] for key in ("role", "assigned_by", "quote")})
+            record["assignment_method"] = _method(assignment, item)
+            if item["comment_url"]:
+                record.update({key:item[key] for key in ("comment_url","attribution","license","license_url")})
             record.update(parent=parent, replies=replies, fields=json.loads(assignment["fields_json"]))
             records.append(record)
         return {**_issue(problems[target], group, evidence), "requested_id": problem_id,

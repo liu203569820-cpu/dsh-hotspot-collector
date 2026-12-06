@@ -42,6 +42,10 @@ def test_distinct_comments_and_authors(tmp_path):
     issue = result["issues"][0]
     assert (issue["mention_count"], issue["work_count"], issue["known_author_count"]) == (5, 5, 1)
     assert result["coverage"]["distinct_comments"] == 5
+    assign_all(db, problem="p_second")
+    totals = overview(db, "all")
+    assert len(totals["issues"]) == 2
+    assert totals["coverage"]["by_platform"] == {"douyin":{"distinct_comments":5,"mentioned_comments":5}}
 
 
 def test_same_run_replacement_preserves_human_and_parent_versions(tmp_path):

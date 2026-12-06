@@ -185,6 +185,19 @@ def test_dsh_index_cache_reuses_same_topic_links_without_new_search(tmp_path):
     assert c.get("/api/runs").json()["active_run_id"] is None
 
 
+def test_partial_index_results_and_daily_normalization_survive_sidecar_replay(tmp_path):
+    api = client(tmp_path, lambda *args: pytest.fail("unexpected platform request"))
+    payload = dict(request([]), keyword="ＡＩ　报名", provider="dsh_web_search",
+                   index_day="2026-12-05", index_state="partial", query_count=2)
+    receipt = api.post("/api/topics", json=payload).json()
+    assert receipt["state"] == receipt["index_state"] == "partial"
+    repeat = api.post("/api/topics", json=dict(payload, keyword="ai  报名")).json()
+    assert repeat["topic_id"] == receipt["topic_id"]
+    cached = api.get("/api/topics/index-cache", params={"keyword":"AI 报名","day":"2026-12-05"}).json()
+    assert cached["index_state"] == "partial" and cached["query_count"] == 0
+    assert api.get("/api/topics/index-cache", params={"keyword":"ai 报名","day":"2026-12-06"}).json() is None
+
+
 def test_topic_rate_limit_stops_all_remaining_comment_reads(tmp_path):
     attempts = []
     def collect(run_id, options):

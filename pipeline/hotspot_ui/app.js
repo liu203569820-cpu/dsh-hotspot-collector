@@ -583,6 +583,23 @@ async function selectRun(id, resetTab = true) {
     emptyDetail("批次读取失败", err.message);
   }
 }
+const needsBoard = byId("needs-preview-board");
+window.addEventListener("message", event => {
+  if (event.source !== needsBoard.contentWindow || event.origin !== location.origin) return;
+  const report = event.data;
+  const caption = byId("needs-preview-summary");
+  if (report?.type === "dsh-demand-board-error") {
+    caption.textContent = "需求统计暂未更新，可打开完整地图重试。";
+    return;
+  }
+  if (report?.type !== "dsh-demand-board-overview") return;
+  const {leader_count: leaders, leading_mentions: count, ranked_issues: issues} = report.summary;
+  const lead = leaders === 1 ? "「" + report.issues[0].title + "」提及最多，共 " + count + " 次。" :
+    leaders > 1 ? leaders + " 项需求并列最多，各 " + count + " 次。" : "本期尚未识别出需求。";
+  caption.textContent = lead + " 已采 " + report.coverage.distinct_comments + " 条评论及回复，识别出 " + issues +
+    " 项需求，" + report.unassignedCount + " 条评论待判读。";
+});
+needsBoard.src = "./problems?window=7d&embed=board";
 async function refresh(force = false) {
   if (refreshing) return;
   refreshing = true;

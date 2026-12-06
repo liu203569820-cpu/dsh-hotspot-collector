@@ -106,7 +106,7 @@ def search(query):
     api = "zhihu_search" if query else "hot_list"
     rows = _free_list(secret, api, {"Query": query, "Count": 10} if query else {"Limit": 10})
     posts = {}
-    for row in rows[:10]:
+    for position, row in enumerate(rows[:10], 1):
         if not isinstance(row, dict):
             raise RuntimeError("知乎条目格式异常。")
         link = _link(row.get("Url"))
@@ -117,6 +117,8 @@ def search(query):
         summary = row.get("ContentText") or row.get("Summary")
         item = {"id": post_id, "title": title.strip()[:240], "url": url,
                 "summary": summary.strip()[:500] if isinstance(summary, str) else ""}
+        if not query:
+            item["rank"] = position
         count = row.get("CommentCount")
         if type(count) is int and count >= 0:
             item["comments_count"] = count

@@ -6,6 +6,29 @@ def request(api, platform, action, **payload):
     return api.post(f"/api/problems/sources/{platform}/{action}", json=dict(request_id="test-source", **payload))
 
 
+def test_interactive_search_and_radar_share_results_both_ways(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from hotspot_radar_requests import DiscoveryReceipts
+    from hotspot_radar_sources import fetch_channel_page
+
+    root = tmp_path / "radar"
+    day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+    ledger = DiscoveryReceipts(root / day)
+    calls = []
+    def load(query):
+        calls.append(query)
+        return [{"id":"1", "title":"公开问题", "url":"https://example.org/1", "can_read":True}]
+
+    monkeypatch.setattr(sources, "lookup", lambda db, platform, query:load(query))
+    original, stamp = fetch_channel_page(ledger, "qqchannel", "报名", lambda:load("报名"))
+    hit = sources.collect(tmp_path / "map.db", "qqchannel", "search", "报名", root)
+    assert hit["cached"] and hit["observed_at"] == stamp and hit["items"][0]["id"] == original[0]["id"]
+    other = sources.collect(tmp_path / "map.db", "qqchannel", "search", "考试", root)
+    assert not other["cached"]
+    _, next_stamp = fetch_channel_page(ledger, "qqchannel", "考试", lambda:load("unexpected"))
+    assert next_stamp == other["observed_at"] and calls == ["报名", "考试"]
+
+
 def test_discovery_comment_import_replay_and_human_review(tmp_path, monkeypatch):
     api = client(tmp_path)
     hit = {"id": "p1", "url": "", "title": "报名照片怎么改", "summary": "联系 13912345678"}

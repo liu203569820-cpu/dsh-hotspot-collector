@@ -3,9 +3,10 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import uuid
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -29,6 +30,8 @@ class TopicRequest(BaseModel):
     keyword: str = Field(min_length=2, max_length=80)
     request_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,96}$")
     provider: Literal["dsh_web_search","codex_web_search","public_web_index"]
+    index_day: date | None = None
+    index_state: Literal["complete", "partial"] | None = None
     query_count: int = Field(ge=0, le=8)
     cache_hit: bool = False
     queries: list[str] = Field(default_factory=list, max_length=8)
@@ -38,6 +41,16 @@ class TopicRequest(BaseModel):
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
+
+
+# Keep punctuation, word order and synonyms distinct. Match only case, width and whitespace variations.
+_KEY_TRANSLATION = {c: c - 0xfee0 for c in range(0xff01, 0xff5f)}
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def keyword_key(value):
+    canonical = unicodedata.normalize("NFC", value).translate(_KEY_TRANSLATION).translate(_ASCII_LOWER)
+    return " ".join(canonical.split())
 
 
 def words(value):
@@ -230,7 +243,7 @@ class TopicStudies:
             prior = con.execute("SELECT data FROM hotspot_topics WHERE req=?", (req.request_id,)).fetchone()
             if prior:
                 result = json.loads(prior[0])
-                if result["keyword"] != req.keyword:
+                if keyword_key(result["keyword"]) != keyword_key(req.keyword):
                     raise HTTPException(409, "REQUEST_CONFLICT")
             else:
                 active = con.execute("""SELECT id FROM hotspot_topics
@@ -256,6 +269,14 @@ class TopicStudies:
                     state="queued" if selected else "empty",
                     notes=["新作品按本机首次发现计。索引提供的日期可能是发布或收录时间。"] if selected else
                           ["公开索引未返回可选的新原作品。"])
+                if req.index_day:
+                    result["index_day"] = req.index_day.isoformat()
+                if req.index_state:
+                    result["index_state"] = req.index_state
+                if req.index_state == "partial":
+                    result["notes"].append("本次仅部分索引检索取得有效回执；同日重试复用已取得的候选。")
+                    if not selected:
+                        result["state"] = "partial"
                 con.execute("INSERT INTO hotspot_topics VALUES (?,?,?)",(result["topic_id"], req.request_id,
                             json.dumps(result, ensure_ascii=False)))
         self.wake(result)
@@ -344,6 +365,8 @@ class TopicStudies:
             states = [w["state"] for w in data["works"] if w["selected"]]
             data["state"] = ("empty" if not states else "ok" if all(s in ("ok","empty") for s in states) else
                              "failed" if all(s=="failed" for s in states) else "partial")
+            if data.get("index_state") == "partial" and data["state"] in ("ok", "empty"):
+                data["state"] = "partial"
         except Exception as exc:
             code = getattr(exc, "payload", {}).get("error", {}).get("code",type(exc).__name__)
             data["notes"].append("读评中断："+code)
@@ -365,18 +388,21 @@ def topics_router(runs, make_request, metadata=None):
     def latest():
         return recover(studies.read())
     @router.get("/api/topics/index-cache")
-    def index_cache(keyword: str):
+    def index_cache(keyword: str, day: date | None = None):
         with closing(runs.connect()) as con:
-            row = con.execute("""SELECT data FROM hotspot_topics WHERE json_extract(data,'$.keyword')=?
+            con.create_function("keyword_key", 1, keyword_key, deterministic=True)
+            row = con.execute("""SELECT data FROM hotspot_topics WHERE keyword_key(json_extract(data,'$.keyword'))=?
                 AND json_extract(data,'$.provider')='dsh_web_search'
                 AND json_extract(data,'$.query_count')>0
-                AND julianday(json_extract(data,'$.observed_at')) >= julianday('now','-1 hour')
-                ORDER BY rowid DESC LIMIT 1""", (keyword,)).fetchone()
+                AND COALESCE(json_extract(data,'$.index_day'), date(json_extract(data,'$.observed_at'),'+8 hours'))
+                    = COALESCE(?, date('now','+8 hours'))
+                ORDER BY rowid DESC LIMIT 1""", (keyword_key(keyword), day.isoformat() if day else None)).fetchone()
         if not row:
             return None
         stored = json.loads(row[0])
         return dict(keyword=keyword, provider="dsh_web_search",query_count=0,cache_hit=True,
                     source_count=stored["source_count"],queries=stored["queries"],
+                    **{k:stored[k] for k in ("index_state","index_day") if k in stored},
                     candidates=[{k:w.get(k) for k in ("url","title","excerpt","published_at")} for w in stored["works"]])
     @router.get("/api/topics/by-request/{request_id}")
     def by_request(request_id: str):

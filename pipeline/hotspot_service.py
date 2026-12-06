@@ -30,6 +30,7 @@ from hotspot_cross_sources import sources_router
 from hotspot_problem_api import problems_router
 from hotspot_problem_store import init_schema, sync_report
 from hotspot_public_source import public_router
+from hotspot_radar_map import radar_router
 from hotspot_topics import topics_router
 from hotspot_work_metadata import fetch_metadata
 from renderer import render_douyin_leads
@@ -365,16 +366,41 @@ class Runs:
         return {"runs": runs[:limit], "active_run_id": next((r["run_id"] for r in runs if r["state"] == "running"), None)}
 
 
+def map_databases(db):
+    """Keep the existing editable map and never attach it to an unrelated database."""
+    db, live_db = Path(db).resolve(), DEFAULT_DB.resolve()
+    workspace = live_db.parents[2]
+    if db != live_db and not db.is_relative_to((workspace / "outputs").resolve()):
+        return db, None
+    settings = workspace / "pipeline" / "data" / "problem-map-preview.json"
+    if not settings.exists():
+        return db, live_db if db == live_db else None
+    relative = json.loads(settings.read_text(encoding="utf-8-sig")).get("database")
+    if not isinstance(relative, str) or not re.fullmatch(r"outputs/need-map-[a-zA-Z0-9_-]+/trial\.sqlite3", relative):
+        raise ValueError("需求地图数据库配置无效。")
+    mapped = (workspace / relative).resolve()
+    if not mapped.is_relative_to((workspace / "outputs").resolve()) or not mapped.is_file():
+        raise ValueError("需求地图数据库路径无效。")
+    if db in (live_db, mapped):
+        return mapped, live_db
+    return db, None
+
+
 def create_app(db=DEFAULT_DB, archive=ARCHIVE, collect=None, port=18791, capabilities=None, *, preview=False):
     store = Runs(db, archive, collect, capabilities)
     init_schema(store.db)
     app = FastAPI(title="微程热点采集器", version="1.0", docs_url=None, redoc_url=None,
                   description="首次接入请读取 GET /api/usage，查看工具选择、参数示例、联网与写入条件及下一步。")
     app.include_router(public_router(db))
+    app.include_router(radar_router(db=db, archive=store.archive))
     app.include_router(topics_router(store, lambda url, key: RunRequest(keyword=url, mode="research", request_id=key),
                                      metadata=fetch_metadata if collect is None else None))
-    app.include_router(problems_router(store.db, archive, preview=preview))
-    app.include_router(sources_router(store.db))
+    map_db, fact_db = map_databases(store.db)
+    if map_db != Path(store.db).resolve():
+        init_schema(map_db)
+    app.include_router(problems_router(map_db, archive, preview=preview, fact_db=fact_db))
+    from hotspot_radar import OUT as radar_output
+    app.include_router(sources_router(map_db, radar_output if fact_db else Path(db).parent / "hotspot-radar"))
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @app.middleware("http")

@@ -20,7 +20,7 @@ test("host registers the shared discovery and evidence tools and cleans up the p
     effect(register) { cleanup = register(); },
     webServer: {register(value) { route = value; return () => {route = null;}; }}
   });
-  assert.deepEqual([...definitions.keys()].sort(), ["hotspot_collect","hotspot_dcloud","hotspot_evidence","hotspot_find","hotspot_help","hotspot_leads","hotspot_problem_batch","hotspot_problem_suggest","hotspot_runs","hotspot_source_read","hotspot_source_search","hotspot_topic_read","hotspot_topic_search","hotspot_v2ex"]);
+  assert.deepEqual([...definitions.keys()].sort(), ["hotspot_collect","hotspot_dcloud","hotspot_evidence","hotspot_find","hotspot_help","hotspot_leads","hotspot_problem_batch","hotspot_problem_suggest","hotspot_radar_collect","hotspot_radar_publish","hotspot_radar_read","hotspot_runs","hotspot_source_read","hotspot_source_search","hotspot_topic_read","hotspot_topic_search","hotspot_v2ex"]);
   assert.equal(route.path, "/api/hotspot-collector");
   assert.deepEqual(definitions.get("hotspot_find").parameters.required, ["keyword"]);
   const search = definitions.get("hotspot_topic_search");
@@ -208,10 +208,10 @@ test("a fresh host reuses the persisted index without another search", async () 
     if (path.includes("/index-cache?")) return cached;
     assert.deepEqual(payload, {...cached,request_id:requestId});
     return {topic_id:"new-topic"};
-  });
+  }, {now:()=>Date.parse("2026-12-05T16:05:00Z")});
   assert.deepEqual(await search.submit({keyword,request_id:requestId}), {topic_id:"new-topic"});
   assert.deepEqual(paths, ["/api/topics/by-request/"+requestId,
-    "/api/topics/index-cache?keyword="+encodeURIComponent(keyword), "/api/topics"]);
+    "/api/topics/index-cache?keyword="+encodeURIComponent(keyword)+"&day=2026-12-06", "/api/topics"]);
 });
 
 test("the same-origin find tool preserves URL-encoded keyword text", async () => {

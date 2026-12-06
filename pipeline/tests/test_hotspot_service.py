@@ -227,3 +227,38 @@ def test_failure_never_implies_zero_and_does_not_expose_exception(tmp_path):
     assert result["run"]["state"] == "failed"
     assert result["run"]["work_count"] is None and result["run"]["comment_count"] is None
     assert "sensitive-test-placeholder" not in json.dumps(result)
+
+
+def test_customer_and_dsh_review_the_same_map_without_touching_other_copies(tmp_path, monkeypatch):
+    import sqlite3
+    import hotspot_problem_api
+    import hotspot_service as service
+    from hotspot_problem_store import init_schema
+
+    primary = tmp_path / "pipeline/data/workflow.sqlite3"
+    primary.parent.mkdir(parents=True)
+    relative = "outputs/need-map-demo/trial.sqlite3"
+    shared = tmp_path / relative
+    shared.parent.mkdir(parents=True)
+    init_schema(shared)
+    (primary.parent / "problem-map-preview.json").write_text(json.dumps({"database": relative, "port": 18795}))
+    monkeypatch.setattr(service, "DEFAULT_DB", primary)
+    monkeypatch.setattr(hotspot_problem_api, "RADAR_OUTPUT", tmp_path / "outputs/hotspot-radar")
+
+    def create(db, preview, title):
+        api = TestClient(service.create_app(db, tmp_path, preview=preview), base_url=HOST)
+        result = api.post("/api/problems/review/edit", json={"request_id": "review-" + title, "action": "create", "title": title})
+        assert result.json().get("ok"), result.text
+
+    create(primary, False, "Browser")
+    create(shared, True, "Desktop")
+    isolated = tmp_path / "unrelated.sqlite3"
+    create(isolated, True, "Isolated")
+
+    def titles(db):
+        with sqlite3.connect(db) as conn:
+            return sorted(row[0] for row in conn.execute("SELECT title FROM need_problem"))
+
+    assert titles(shared) == ["Browser", "Desktop"]
+    assert titles(primary) == []
+    assert titles(isolated) == ["Isolated"]

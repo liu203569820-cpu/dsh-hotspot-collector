@@ -137,7 +137,7 @@ def _hot_words():
         if not word:
             continue
         topic_id = "hot:" + hashlib.sha256(word.encode()).hexdigest()[:24]
-        topics.setdefault(topic_id, {"id": topic_id, "title": word, "summary": f"微博热搜第 {rank} 位",
+        topics.setdefault(topic_id, {"id": topic_id, "title": word, "rank": rank, "summary": f"微博热搜第 {rank} 位",
                                      "url": "https://s.weibo.com/weibo?" + urlencode({"q": word}),
                                      "kind": "topic", "refine_query": word, "can_read": False})
     if rows and not topics:

@@ -1,6 +1,42 @@
-const maxCacheItems = 48;
-const hour = 3600000;
+import {DatabaseSync} from "node:sqlite";
+import {mkdirSync} from "node:fs";
+import {dirname} from "node:path";
+
 const searchDeadline = 60000;
+
+function keywordKey(value) {
+  return value.normalize("NFC").replace(/[！-～]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replace(/[A-Z]/g, char => char.toLowerCase()).replace(/\s+/gu," ").trim();
+}
+
+function openLedger(path) {
+  if (path !== ":memory:") mkdirSync(dirname(path),{recursive:true});
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS search_requests(id TEXT PRIMARY KEY, day TEXT NOT NULL, keyword TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS search_days(day TEXT NOT NULL, keyword TEXT NOT NULL, state TEXT NOT NULL,
+      result TEXT, PRIMARY KEY(day,keyword));`);
+  return db;
+}
+
+function reserve(db, id, day, keyword) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (id) {
+      db.prepare("INSERT OR IGNORE INTO search_requests VALUES (?,?,?)").run(id,day,keyword);
+      const prior = db.prepare("SELECT day,keyword FROM search_requests WHERE id=?").get(id);
+      if (prior.keyword !== keyword) throw invalid(409,"REQUEST_CONFLICT","同一请求号已用于其他选题。");
+      day = prior.day;
+    }
+    const prior = db.prepare("SELECT state,result FROM search_days WHERE day=? AND keyword=?").get(day,keyword);
+    if (!prior) db.prepare("INSERT INTO search_days VALUES (?,?,'pending',NULL)").run(day,keyword);
+    db.exec("COMMIT");
+    return {day, prior};
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
 
 function invalid(status, code, message) {
   return Object.assign(Error(message), {status, payload:{error:{code,message}}});
@@ -33,12 +69,12 @@ export function douyinCandidate(source) {
     ...(published && !Number.isNaN(Date.parse(published)) ? {published_at:published} : {})};
 }
 
-export function makeTopicSearch(getWeb, sidecar) {
-  const cache = new Map();
+export function makeTopicSearch(getWeb, sidecar, {ledgerFile=":memory:", now=Date.now}={}) {
+  let memoryLedger;
   const searching = new Map();
   const submitting = new Map();
 
-  async function find(keyword) {
+  async function find(keyword, onDispatch) {
     const web = getWeb();
     if (!web?.search) throw invalid(503,"DSH_SEARCH_UNAVAILABLE","当前 DSH 未装载联网搜索。");
     const route = "deepseek-account";
@@ -53,6 +89,7 @@ export function makeTopicSearch(getWeb, sidecar) {
     for (const query of [`site:douyin.com/video/ ${keyword}`, `site:douyin.com/note/ ${keyword} 怎么办`]) {
       queries.push(query);
       let result;
+      onDispatch();
       try { result = await web.search({query,maxResults:15,llmProvider:route},AbortSignal.timeout(searchDeadline)); }
       catch (error) { reason=error; break; }
       if (!Array.isArray(result?.sources)) continue;
@@ -69,22 +106,49 @@ export function makeTopicSearch(getWeb, sidecar) {
       throw invalid(503,"DSH_SEARCH_FAILED",`DSH 联网检索失败（${safeCode}），请检查宿主的搜索来源和授权。`);
     }
     return {keyword,provider:"dsh_web_search",candidates:[...candidates.values()],queries,
-      query_count:queries.length, source_count:sourceCount};
+      query_count:queries.length, source_count:sourceCount,
+      index_state:successes === queries.length ? "complete" : "partial"};
   }
 
-  async function cachedFind(keyword) {
-    const old = cache.get(keyword);
-    if (old && old.expires > Date.now()) return {...old.value,query_count:0,cache_hit:true};
-    const pending = searching.get(keyword);
-    if (pending) return {...await pending,query_count:0,cache_hit:true};
-    const task = find(keyword).then(value=>{
-      cache.delete(keyword);
-      if (cache.size >= maxCacheItems) cache.delete(cache.keys().next().value);
-      cache.set(keyword,{value,expires:Date.now()+hour});
-      return value;
-    }).finally(()=>searching.delete(keyword));
-    searching.set(keyword,task);
-    return task;
+  async function cachedFind(keyword, requestId) {
+    const key = keywordKey(keyword);
+    const today = new Date(now()+8*3600000).toISOString().slice(0,10);
+    const db = ledgerFile === ":memory:" ? (memoryLedger ??= openLedger(ledgerFile)) : openLedger(ledgerFile);
+    const cached = value => ({...value, keyword, query_count:0, cache_hit:true});
+    try {
+      const {day,prior} = reserve(db,requestId,today,key);
+      const pendingKey = day + ":" + key;
+      if (prior?.state === "complete") return cached(JSON.parse(prior.result));
+      if (prior) {
+        const task = searching.get(pendingKey);
+        if (task) return cached(await task);
+        throw invalid(409,"SEARCH_ALREADY_DISPATCHED",day + " 的这个检索已登记，仍在进行或结果未知。为避免重复扣费，将保留原回执。");
+      }
+      let dispatched = false;
+      const task = (async () => {
+        try {
+          const stored = await sidecar("/api/topics/index-cache?keyword="+encodeURIComponent(keyword)+"&day="+day);
+          const value = stored ?? {...await find(keyword,()=>{dispatched=true;}), index_day:day};
+          db.prepare("UPDATE search_days SET state='complete',result=? WHERE day=? AND keyword=?")
+            .run(JSON.stringify(value),day,key);
+          return value;
+        } catch (error) {
+          // Only release before any provider request. A timeout or process crash may already be billed.
+          if (!dispatched) {
+            db.exec("BEGIN IMMEDIATE");
+            try {
+              db.prepare("DELETE FROM search_requests WHERE day=? AND keyword=?").run(day,key);
+              db.prepare("DELETE FROM search_days WHERE day=? AND keyword=?").run(day,key);
+              db.exec("COMMIT");
+            } catch (dbError) { db.exec("ROLLBACK"); throw dbError; }
+          }
+          throw error;
+        }
+      })();
+      searching.set(pendingKey,task);
+      try { return await task; }
+      finally { searching.delete(pendingKey); }
+    } finally { if (db !== memoryLedger) db.close(); }
   }
 
   async function submit(args) {
@@ -95,17 +159,16 @@ export function makeTopicSearch(getWeb, sidecar) {
     }
     const previous = await sidecar("/api/topics/by-request/"+encodeURIComponent(requestId));
     if (previous) {
-      if (previous.keyword !== keyword) throw invalid(409,"REQUEST_CONFLICT","同一请求号已用于其他选题。");
+      if (keywordKey(previous.keyword) !== keywordKey(keyword)) throw invalid(409,"REQUEST_CONFLICT","同一请求号已用于其他选题。");
       return previous;
     }
     const running = submitting.get(requestId);
     if (running) {
-      if (running.keyword !== keyword) throw invalid(409,"REQUEST_CONFLICT","同一请求号已用于其他选题。");
+      if (keywordKey(running.keyword) !== keywordKey(keyword)) throw invalid(409,"REQUEST_CONFLICT","同一请求号已用于其他选题。");
       return running.task;
     }
     const task = (async()=>{
-      const stored = await sidecar("/api/topics/index-cache?keyword="+encodeURIComponent(keyword));
-      const data = stored ?? await cachedFind(keyword);
+      const data = await cachedFind(keyword,requestId);
       return sidecar("/api/topics",{...data,request_id:requestId});
     })().finally(()=>submitting.delete(requestId));
     submitting.set(requestId,{keyword,task});

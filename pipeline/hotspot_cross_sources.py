@@ -4,7 +4,8 @@ import json
 import sqlite3
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from fastapi import APIRouter, Request
@@ -58,7 +59,7 @@ def public_item(item):
     return fields
 
 
-def collect(db, platform, action, value):
+def collect(db, platform, action, value, cache_root=None):
     """Cache successful requests; a short lease coalesces repeated clicks across workers."""
     if platform not in PLATFORMS or action not in ("search", "read"):
         raise SourceError(404, "UNKNOWN_SOURCE", "未知来源或操作。")
@@ -68,6 +69,9 @@ def collect(db, platform, action, value):
     if not value and (action == "read" or platform == "qqchannel"):
         raise SourceError(422, "MISSING_INPUT", "请填写搜索关键词或选择原帖。")
     now = time.time()
+    beijing = timezone(timedelta(hours=8))
+    today = datetime.fromtimestamp(now, beijing).date()
+    shared_search = cache_root is not None and action == "search" and platform in MODULES
     key = (platform, action, value)
     with closing(sqlite3.connect(db, timeout=5)) as conn, conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS hotspot_source_cache(
@@ -86,15 +90,25 @@ def collect(db, platform, action, value):
             if row[1] is None:
                 raise SourceError(409, "SOURCE_BUSY", "同一请求正在处理，请稍后查看。")
             data = json.loads(row[1])
-            if "error" in data:
-                raise SourceError(*data["error"])
-            return dict(data, cached=True)
+            if not shared_search or data.get("search_day") == today.isoformat():
+                if "error" in data:
+                    raise SourceError(*data["error"])
+                return dict(data, cached=True)
         lease = now + 180
         conn.execute("INSERT OR REPLACE INTO hotspot_source_cache VALUES(?,?,?,?,NULL)", (*key, lease))
     try:
         observed = datetime.now(timezone.utc).isoformat()
+        reused = False
         if action == "search":
-            data = {"items": [public_item(row) for row in lookup(db, platform, value)[:12]]}
+            if shared_search:
+                from hotspot_radar_requests import DiscoveryReceipts
+                from hotspot_radar_sources import fetch_channel_page
+                ledger = DiscoveryReceipts(Path(cache_root) / today.isoformat())
+                rows, observed = fetch_channel_page(ledger, platform, value, lambda:lookup(db, platform, value))
+                reused = bool(ledger.stats(platform)["reused"])
+            else:
+                rows = lookup(db, platform, value)
+            data = {"items": [public_item(row) for row in rows[:12]]}
         else:
             result = sample(platform, value)
             if result["post"]["id"] != value:
@@ -110,7 +124,7 @@ def collect(db, platform, action, value):
                 receipt = ingest_external(db, platform, result["post"], result["comments"], observed_at=observed)
             data = {"post": public_item(result["post"]), "status": state, "comments_read": len(result["comments"]),
                     "receipt": receipt, "note": result.get("reason") or result.get("note", "")}
-        data.update(platform=platform, observed_at=observed, cached=False)
+        data.update(platform=platform, observed_at=observed, cached=reused)
         ttl = 60 if data.get("status") == "unavailable" else TTL
     except (SourceError, RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, SourceError):
@@ -123,6 +137,8 @@ def collect(db, platform, action, value):
         else:
             error = [502, "INVALID_SOURCE", "来源返回的数据无法核对，本次未计入需求图。"]
         data, ttl = {"error": error}, 30
+    if shared_search:
+        data["search_day"] = today.isoformat()
     with closing(sqlite3.connect(db, timeout=5)) as conn, conn:
         conn.execute("UPDATE hotspot_source_cache SET until=?,payload=? WHERE platform=? AND action=? AND input=? AND until=?",
                      (time.time() + ttl, json.dumps(data, ensure_ascii=False), *key, lease))
@@ -131,7 +147,7 @@ def collect(db, platform, action, value):
     return data
 
 
-def sources_router(db):
+def sources_router(db, cache_root=None):
     router = APIRouter(prefix="/api/problems/sources")
 
     @router.post("/{platform}/{action}")
@@ -139,7 +155,7 @@ def sources_router(db):
         try:
             payload = await read_command(request)
             value = payload.get("query", "") if action == "search" else payload.get("post_id")
-            return await run_in_threadpool(collect, db, platform, action, value)
+            return await run_in_threadpool(collect, db, platform, action, value, cache_root)
         except (ReviewError, SourceError) as exc:
             return failure(exc.status, exc.code, exc.message if isinstance(exc, ReviewError) else str(exc))
     return router

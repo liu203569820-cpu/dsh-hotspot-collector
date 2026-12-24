@@ -16,15 +16,29 @@ export const morningPrompt = [
 // A local operator explicitly requests installation. Loading the plugin, or
 // restarting DSH after a user pauses/deletes the task, never rearms it.
 export function activateRadarSetup(ctx, root) {
+  if (process.env.HOTSPOT_RADAR_NETWORK !== "1" || process.env.HOTSPOT_RADAR_SCHEDULE !== "1") return;
   const directory = join(root, "outputs", "hotspot-radar-deployment");
   const pending = join(directory, "approved.json");
-  if (process.env.HOTSPOT_RADAR_NETWORK !== "1" || process.env.HOTSPOT_RADAR_SCHEDULE !== "1") return;
   if (!existsSync(pending) || typeof ctx.inject !== "function") return;
   ctx.inject(["schedule", "sessionController", "agents", "llm"], host => {
     const signal = new AbortController();
     host.effect(() => () => signal.abort());
     void provision(host, root, directory, pending, signal.signal).catch(() => {});
   });
+}
+
+// Only the independently billed, explicitly approved scheduler can need a fallback.
+// Never replace a caller's choice or switch it to satisfy the cost guard.
+export async function scheduleModel(agent,llm) {
+  if (!agent || typeof agent.model?.current !== "function") return "host_default";
+  if (agent.model.current()?.model) return "session_model";
+  const selection = {provider:"deepseek-official", model:"deepseek-flash", reasoningEffort:"off"};
+  await llm.resolveCallConfig(selection);
+  if (agent.model.current()?.model) return "session_model";
+  await agent.model.select(selection);
+  const actual = agent.model.current();
+  return actual?.provider === selection.provider && actual.model === selection.model &&
+    actual.reasoningEffort === "off" ? "dedicated_flash_off" : "host_default";
 }
 
 async function provision(host, root, directory, pending, signal) {
@@ -52,13 +66,7 @@ async function provision(host, root, directory, pending, signal) {
     if (task.sessionId) {
       try {
         const agent = host.agents.get(task.sessionId) || (await host.sessionController.resolveAgent(task.sessionId)).agent;
-        const selection = {provider:"deepseek-official", model:"deepseek-flash", reasoningEffort:"off"};
-        if (agent) {
-          await host.llm.resolveCallConfig(selection);
-          await agent.model.select(selection);
-          const actual = agent.model.current();
-          if (actual?.model === selection.model && actual?.reasoningEffort === "off") model = "dedicated_flash_off";
-        }
+        model = await scheduleModel(agent,host.llm);
       } catch { /* The native task can still use its existing session model. */ }
     }
     await save({stage:"schedule_checked",task,model});

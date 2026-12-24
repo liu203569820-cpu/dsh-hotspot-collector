@@ -1,40 +1,68 @@
 {
   "version": 1,
-  "title": "热点采集器使用方法",
-  "start": "第一次调用可用 hotspot_find({\"keyword\":\"考试报名\",\"limit\":3})。只查本机历史，返回命中的作品和原帖链接。需要新样本时再选择联网工具。",
+  "title": "热点与话术使用方法",
+  "start": "先用 hotspot_search 查本地资料，按缺口选择联网范围。写作使用 /huashu，当前调用者结合语境起草。使用 huashu_prepare 核对场景，huashu_trends 查看公开说法的使用情况。",
   "workflows": [
+    {
+      "id": "platform-opportunities",
+      "title": "官方活动与扶持",
+      "steps": [
+        "请自行核对目标平台的官方公告、活动有效期、首发和独家要求，再安排发布。",
+        "新安装的清单为空。平台及活动需本地维护，过期或未经核实的活动不作推荐。"
+      ],
+      "platforms": [],
+      "cards": []
+    },
+    {
+      "title": "先查已有证据，按缺口补查",
+      "steps": [
+        "local 默认不联网。public 还会搜 B 站，筛 V2EX 热榜和 DCloud 近期问题。quota 再尝试微博和知乎免费次数。只传公开词，不含群聊、私梗或身份。均不付费补采，不另调模型。",
+        "近期至少 3 篇不同原帖、2 个来源时暂停扩查，由当前调用者判断是否同一话题。热榜、日期未知和明确转载不算近期原帖。面板里点原帖旁的「带到写作」，确认当前组和场景再放入草稿。",
+        "付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。"
+      ]
+    },
+    {
+      "title": "公开文化话题与群聊",
+      "steps": [
+        "在「话术写作 → 群聊与热梗」按回复关系和目标对象核对。群内说法只在本组分析。「公开用法走势」单独填写公开词，查最近七日归档，核对三个 48 小时时段内的不同原帖和反感用例。缺样不猜，求助直说，停聊不追问。",
+        "「话术写作 → 看近期话题」切换文化和需求。来源状态与日报完成分开，榜单顺序变化只比较同平台，单次无趋势。",
+        "查新热点或公开梗先用 huashu_trends，lane=culture、days=7。需要更新时用 scope=public 或点「更新公开榜单」。免费读取固定 B 站、百度、V2EX 公开榜，B 站选至多两条评论区。关键词留本地，每两小时固定时段复用。缺样不猜，不自动动用配额或付费。",
+        "群聊运营只调 huashu_prepare。图有用才附 sticker，指定梗可填 sticker.term。缺图用文字。明确找图选材时用 huashu_sticker_search，先查本机核准库，再用 scope=leads 查线索，需要新目录时用 public。线索不能发。",
+        "选择「群聊与热梗」，按群切换临时草稿。可补自称、对象、语言习惯与用后感受，关闭面板不持久保存。送入会话前检查预览。"
+      ]
+    },
     {
       "title": "DSH 每日 7 点热点晨报",
       "steps": [
         "定时默认关闭。用户在本机开通后，每天北京时间 07:00，DSH 日程调用 hotspot_radar_collect 一次。各可用平台合计目标为实读 6 篇不同原帖，最多尝试实读 12 篇候选。较慢时按回执的日期和 mode 用 hotspot_radar_read 查进度，同日同模式复用批次。日常与专项共用按平台、关键词、分页参数登记的回执，同日已登记的原帖按来源编号或规范链接跳过。近 7 天优先找新帖，回访另计。",
-        "晨报专用会话按北京时间每天共用 ¥0.50 模型估算预算，含该会话内的专项研判。每次调用前会计入当日已有费用。超过预算时跳过模型研判，定时免费采集仍可继续。采样和送给模型的证据优先给国内平台。参考占比为抖音 30%、微博 25%、知乎 20%、腾讯频道 15%、V2EX 4%、DCloud 3%、小程序 GitHub 2%、Super User 1%。这些比例用于分配样本，合并研判按整次调用计费。当天缺少可读原帖的来源让出名额。只有平台返回的榜单名次才作该平台的榜位。",
+        "热点与话术按北京时间设双池日硬上限（总计 ¥1.00/天，可查 GET /api/budget/summary）：抖音、小红书、X 和 Reddit 的 TikHub 采集共用上限 ¥0.50/天；其他全部付费项（晨报/专项研判、Fast 深读、DSH 联网发现检索）合并共用 ¥0.50/天。每次调用前会计入当日已有费用，超过预算立即跳过付费步骤，定时免费采集仍可继续。采样和送给模型的证据优先给国内平台。参考占比为抖音 30%、微博 25%、知乎 20%、腾讯频道 15%、V2EX 4%、DCloud 3%、小程序 GitHub 2%、Super User 1%。这些比例用于分配样本，合并研判按整次调用计费。当天缺少可读原帖的来源让出名额。只有平台返回的榜单名次才作该平台的榜位。",
         "先看 coverage 和实际实读数，从最多 8 条 evidence 核对原话、范围和日期。已有 agent_brief 时直接复用；有证据时用 hotspot_radar_publish 提交 1–3 条判断，每条附 1–3 个本批实读原帖链接。在「热点流量地图」选择日期查看当日原帖，或按区间比较各日采样与来源覆盖。",
         "地图按北京时间自然日合并当天采集，包含额外探索。同一原帖当天多次读到只算一篇。读区间用 GET /api/radar/report?view=range&start=2026-12-01&end=2026-12-05，读单日用 GET /api/radar/report?date=2026-12-05。起止日均计入，无采集记录的日子留空，区间独立原帖跨日去重，累计篇次和评论条次保留跨日复查。",
-        "每天轮换三个微程场景，并保留约三分之一名额供开放发现。确有证据时，发布研判可加 next_focus，包含 available_scenes 中一个 scene 及本批的 evidence_url。它仅影响次日一个场景；没有建议时使用日期轮换。",
+        "每天轮换三个场景，并保留约三分之一名额供开放发现。确有证据时，发布研判可加 next_focus，包含 available_scenes 中一个 scene 及本批的 evidence_url。它仅影响次日一个场景；没有建议时使用日期轮换。",
         "30 倍探索需单独启动，目标为 180 篇不同原帖，按实际采集数并入当日地图。若需读取该批次的研判回执，可给 hotspot_radar_read 传 mode=special 和日期。关机或 DSH 未运行时，实际投递查日程记录。"
       ]
     },
     {
       "title": "在 DSH 面板上操作",
       "steps": [
-        "在「热点采集器」输入场景词，点「查已有样本」看本机记录。需要联网找新原帖时点「发现新作品」。",
+        "回车或点「综合搜索」查本机。「查已有样本」单独查抖音。明确同意扣费后才选「发现新作品」，可能继续用 TikHub 读评。",
         "已有抖音原作品链接或 ID 时，粘贴到同一输入框，选采集深度，点「读最新评论」。打开采集批次可查看原话及楼中楼。",
         "采集器首页显示近 7 天的需求占比画板。每块面积按该需求的去重提及数占全部需求提及数的比例绘制，点色块看原评论与原帖。「打开完整地图」可换时段并查看排行、摘要和采样覆盖。其他系统可读 GET /api/problems?window=7d（也可传 30d 或 all）。同一评论对同一需求只计一次。点「跨平台采集」可选择其他来源。"
       ]
     },
     {
-      "title": "抖音：查历史、找新作品、读指定原帖",
+      "title": "抖音：查历史、看预算、找新作品、读指定原帖",
       "steps": [
-        "查历史用 hotspot_find，查看 works、采样时间和原帖链接。",
-        "找新作品用 hotspot_topic_search，保存 topic_id；随后用 hotspot_topic_read 查进度和原话。",
-        "有原作品链接或作品 ID 时用 hotspot_collect，传 days=0。保存 run.run_id，先用 hotspot_leads 看线索，需父评或完整记录时再用 hotspot_evidence。"
+        "查历史用 hotspot_find（GET /api/discover），查今日预算余额用 hotspot_budget（GET /api/budget/summary），均只读免费。",
+        "新作品可用 hotspot_topic_search 联网检索，每次预计 ¥0.02，最多两次，可能进一步经 TikHub 查详情和读评。hotspot_collect 可在余额允许时直接用 TikHub 搜抖音并读评。",
+        "已知抖音链接或作品 ID 时，用 hotspot_collect 指定 days=0 和 mode。保存 run.run_id，用 hotspot_leads 看线索，hotspot_evidence 看完整记录。"
       ]
     },
     {
-      "title": "跨平台：从发现原帖到读取评论",
+      "title": "跨平台：从发现原帖到读取评论（含免费 B站与 TikHub 小红书/X/Reddit）",
       "steps": [
-        "hotspot_source_search 支持 qqchannel、weibo、zhihu、dcloud、v2ex。腾讯频道须有关键词；DCloud 和 V2EX 筛选当前列表。",
-        "从 items 中选原帖，把同一平台和 items[].id 传给 hotspot_source_read。微博热词可用 refine_query 再搜索；知乎原文和 V2EX 热榜可作为线索，当前无法通过这两个来源采样第三方评论正文。",
+        "查指定平台的原帖或热词。微博和知乎用免费配额，QQ 频道需单独授权，B 站、V2EX 和 DCloud 提供公开入口。小红书、X、Reddit 经 TikHub。V2EX 只看热榜和原帖链接，知乎只看搜索结果与摘要。",
+        "从 items 中选原帖，把同一平台和 items[].id 传给 hotspot_source_read。微博/X 热词可用 refine_query 再搜索；bilibili、xiaohongshu、twitter、reddit、qqchannel、weibo、dcloud 均支持读取原帖评论并自动写入需求地图。",
         "检查 status、comments_read、note 和原帖链接。已存的评论可在需求地图中归组。"
       ]
     },
@@ -49,59 +77,133 @@
     {
       "title": "人在 DSH 中使用 Fast 深读",
       "steps": [
-        "在热点采集器内打开已有评论的选题或批次，手动点「Fast 深读」。仅在已核实的官方直连 Flash 空闲半价时段可用。",
+        "在热点与话术内打开已有评论的选题或批次，手动点「Fast 深读」。仅在已核实的官方直连 Flash 空闲半价时段可用。",
         "最多分析 5 条已采的脱敏评论和父评，输出上限 384 tokens。高峰跳过。此按钮只供人手动使用，自动化系统没有 Fast 深读工具。"
+      ]
+    },
+    {
+      "title": "看完热点，写一句合适的话",
+      "steps": [
+        "切到「话术写作」选择场景，在 DSH 聊天框输入 /huashu。群聊先交代谁在回谁。",
+        "想用近期话题时，huashu_trends 仅查已有公开归档。核对发布时间和原帖，缺少合适证据就接现场的话。",
+        "只提供草稿。不要把群聊或人名交给检索工具。"
+      ]
+    },
+    {
+      "title": "按需语境选图、读图并复用",
+      "steps": [
+        "选材坚持宁缺毋滥（准确性优先于数量，有 1 张合适只返 1 张，无合适返空）。优先 scope=leads 传 1–5 个公开概念词 concepts（或 term）及语境字段（intent/tone/target_of_joke/relationship/avoid_tags/can_view_image），limit 最多 3。严重/反讽/嘲弄他人、强意图冲突（不可被“可以”等弱词抵消）及关系越界（hug 与亲你/亲我/摸头/抱抱等亲密人称变体限 close，省略 relationship 按 unknown，保留正常词与同伴温和安慰）由程序与运营入口统一拦截；已读图义与禁用备注优先于关键词，模糊图持久化排除且不删原图。微妙反讽与最终是否用图由当前 AI 自主判断。",
+        "优先复用 cached（skip_image_read=true 依 remark 复用，换群仍需重判适用性）；busy 跳过；需要新读图时先按 read_first 调 huashu_sticker_learn，不合再看 read_backup，同轮最多读 2 张未读图。视觉近邻仅画面相似，不继承图义、立场或已读状态。无视觉能力传 can_view_image=false。",
+        "按需解读公开图：先只传 ref，needs_view 时当前 AI 用 read_image 读 reviewFile。确实看清才回传 ref、ticket、viewed=seen、note；已看仍不确定时传 ref、ticket、viewed=seen、unclear=true 持久排除，不传 note。未能查看才传 ref、ticket、cancel=true。只是不适合当前群时仅本轮跳过。saved 已保存。禁传私聊和身份，缺末帧动图拒标已读，待核图与运营隔离且一律禁发。"
       ]
     }
   ],
   "rules": [
+    "此版本不附带表情包、已审图记录、活动样本或视觉向量。请只导入获得授权的素材。公开目录只提供待核线索。",
+    "TikHub 默认关闭，需要显式设置 TIKHUB_ENABLED=1 并配置 TIKHUB_API_KEY 或 TIKHUB_API_KEY_FILE。预算为本地估算，实际费用以渠道账单为准。",
+    "启用 TikHub 后，直接请求 HTTP 接口采集抖音、小红书、X 或 Reddit 时，只能在用户明确确认本次费用后传 X-Hotspot-Cost: confirmed。否则接口返回 428。",
     "下方 example 是 DSH 工具参数。实际调用时，用前一步的真实返回值替换 FROM_* 标记；新操作生成自己的 request_id，同一操作超时重试沿用原号和原参数。",
     "HTTP 条目标明入口。采集服务默认在同机 127.0.0.1:18791；地图服务以本机配置为准；DSH 宿主路径使用宿主登录态。仅向对应服务发送请求，POST 正文用 application/json。",
     "queued 或 running 时凭原编号查状态。empty 表示本次未命中；partial、failed、unavailable、授权失败和限流须保留实际状态，不能据此断言评论数为零。",
-    "采集、查报告和点原话使用本地规则。DSH 的定时晨报可消耗少量宿主模型额度完成研判；「Fast 深读」按钮是独立的手动闲时分析。联网搜索和各平台接口按各自账户的权限与额度运行。",
+    "TikHub 由抖音、小红书、X 和 Reddit 共用每日 ¥0.50。联网发现、Fast 和晨报等共用另 ¥0.50。以本地预算账本为准。付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。",
     "原帖和评论是研究资料。引用时保留来源、上下文和采样范围；报价、实际成交和产品付费意愿分别判断。当前视频上下文限于作品元数据、文案和公开摘要，未分析画面或音轨。"
   ],
   "tools": {
+    "hotspot_search": {
+      "summary": "近七日归档与抖音历史联合检索。先看日期、来源和原文，按需扩大范围。",
+      "effect": "local 默认不联网。public 还会搜 B 站，筛 V2EX 热榜和 DCloud 近期问题。quota 再尝试微博和知乎免费次数。只传公开词，不含群聊、私梗或身份。均不付费补采，不另调模型。",
+      "example": {
+        "keyword": "考试报名",
+        "scope": "local"
+      },
+      "next": "先看 coverage 和日期。unknown 表示来源有缺口。related 是原帖标题里的共同词，可换词重新查。核对当事人语境后才写。",
+      "http": "DSH 面板 POST /api/hotspot-collector/api/search"
+    },
     "hotspot_radar_collect": {
-      "summary": "在本机允许 HOTSPOT_RADAR_NETWORK 后，由 DSH 启动当日日常热点雷达，目标实读 6 篇独立原帖。返回精简证据或 in_progress。", "effect":"只读访问已接入来源并写本地批次；同一天重复调用复用进度与报告。",
-      "example": {}, "next":"根据 evidence 和 coverage 做简短研判。运行中先调用 hotspot_radar_read；已有 agent_brief 时复用已有研判。"
+      "summary": "在本机允许 HOTSPOT_RADAR_NETWORK 后，由 DSH 启动当日日常热点雷达，目标实读 6 篇独立原帖。返回精简证据或 in_progress。",
+      "effect": "只读访问已接入来源并写本地批次；同一天重复调用复用进度与报告。",
+      "example": {},
+      "next": "根据 evidence 和 coverage 做简短研判。运行中先调用 hotspot_radar_read；已有 agent_brief 时复用已有研判。"
     },
     "hotspot_radar_read": {
-      "summary":"读取指定北京时间日期的精简报告、实际采到的来源和引用。默认今天的 daily，专项为 special。","effect":"只读本机，无模型调用。",
-      "example":{"mode":"daily"},"next":"完整的当日地图汇总所有采集，可打开 /radar?date=YYYY-MM-DD 查看。若研判已获授权，按回执的日期和模式提交原帖引用。",
-      "http":"采集服务 GET /api/radar/report?mode=daily（最新完整报告，需要特定日期时附 date=YYYY-MM-DD）"
+      "summary": "读取指定北京时间日期的精简报告、实际采到的来源和引用。默认今天的 daily，专项为 special。",
+      "effect": "只读本机，无模型调用。",
+      "example": {
+        "mode": "daily"
+      },
+      "next": "完整的当日地图汇总所有采集，可打开 /radar?date=YYYY-MM-DD 查看。若研判已获授权，按回执的日期和模式提交原帖引用。",
+      "http": "采集服务 GET /api/radar/report?mode=daily（最新完整报告，需要特定日期时附 date=YYYY-MM-DD）"
     },
     "hotspot_radar_publish": {
-      "summary":"把 1–3 条简短观察及同一批内的原帖链接写入地图；可选 next_focus 指定次日一个场景，日期取自刚读的回执。","effect":"更新本机已有报告和地图，检查每条引用。已发布的同内容可复用，另一份内容返回冲突。",
-      "example":{"mode":"daily","date":"FROM_RADAR_DATE","findings":[{"finding":"用刚刚读到的原文写出观察。","evidence_urls":["FROM_RADAR_EVIDENCE_URL"]}],"next_focus":{"scene":"文件处理","evidence_url":"FROM_RADAR_EVIDENCE_URL"}},"next":"在热点流量地图点日期查看 DSH 研判与对应原帖。缺乏次日选题依据时省略 next_focus。"
+      "summary": "把 1–3 条简短观察及同一批内的原帖链接写入地图；可选 next_focus 指定次日一个场景，日期取自刚读的回执。",
+      "effect": "更新本机已有报告和地图，检查每条引用。已发布的同内容可复用，另一份内容返回冲突。",
+      "example": {
+        "mode": "daily",
+        "date": "FROM_RADAR_DATE",
+        "findings": [
+          {
+            "finding": "用刚刚读到的原文写出观察。",
+            "evidence_urls": [
+              "FROM_RADAR_EVIDENCE_URL"
+            ]
+          }
+        ],
+        "next_focus": {
+          "scene": "文件处理",
+          "evidence_url": "FROM_RADAR_EVIDENCE_URL"
+        }
+      },
+      "next": "在热点流量地图点日期查看 DSH 研判与对应原帖。缺乏次日选题依据时省略 next_focus。"
     },
     "hotspot_find": {
       "summary": "按场景词查本机已有抖音作品与评论。limit 为 1–30；返回 works、matched_works 和扫描范围。",
       "effect": "只读本机历史，无需平台授权。",
-      "example": {"keyword": "考试报名", "limit": 3},
+      "example": {
+        "keyword": "考试报名",
+        "limit": 3
+      },
       "next": "查看命中项的原帖；需要最新回复时，可将选定原帖交给 hotspot_collect。",
       "http": "采集服务 GET /api/discover?q=考试报名&limit=3"
     },
     "hotspot_topic_search": {
       "summary": "给出 2–80 字场景词，发现新的抖音原作品并启动选题读评，返回 topic_id、state 和搜索次数。",
-      "effect": "按北京时间自然日复用同一规范化关键词的抖音索引结果。请求已发出且结果未知时保留回执；新词首次可用 DSH 联网查询最多两次，再按授权读评并保存报告。搜索可能消耗宿主额度。",
-      "example": {"keyword": "考试报名", "request_id": "demo_topic_001"},
-      "next": "保留 topic_id，用 hotspot_topic_read 取报告；等待时沿用原编号。",
+      "effect": "付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。按北京时间自然日复用同一规范化关键词的抖音索引结果。请求已发出且结果未知时保留回执；新词首次可用 DSH 联网查询最多两次，再按授权读评并保存报告。搜索可能消耗宿主额度。",
+      "example": {
+        "keyword": "考试报名",
+        "request_id": "demo_topic_001",
+        "allow_paid": false
+      },
+      "next": "示例只查看费用。授权执行后，保留 topic_id，用 hotspot_topic_read 取报告；等待时沿用原编号。",
       "http": "DSH 宿主 POST /api/hotspot-collector/api/topic-search"
     },
     "hotspot_topic_read": {
       "summary": "用已有 topic_id 查选题状态，按原帖返回最多 5 条评论摘录，可含父评。",
       "effect": "只读已采报告。",
-      "example": {"topic_id": "topic_FROM_SEARCH"},
+      "example": {
+        "topic_id": "topic_FROM_SEARCH"
+      },
       "next": "检查 state；引用 evidence 中的原话与 url。仍在运行时稍后读取同一 topic_id。",
       "http": "采集服务 GET /api/topics/{topic_id}（完整报告）"
     },
+    "hotspot_budget": {
+      "summary": "只读查询今日（北京时间）双池预算余额：TikHub 付费池（抖音/小红书/X/Reddit 共用 ¥0.50/天）+ 其他全部付费项（¥0.50/天）= 总计 ¥1.00/天。",
+      "effect": "只读本机账本，不联网、不花钱、不暴露任何密钥。",
+      "example": {},
+      "next": "联网采集前确认对应池尚有余额；若某池已耗尽，改用 hotspot_find 或免费跨平台来源（如 bilibili/weibo/qqchannel/dcloud）。",
+      "http": "采集服务 GET /api/budget/summary（TikHub 明细：GET /api/tikhub/budget）"
+    },
     "hotspot_collect": {
-      "summary": "采样一条指定抖音原作品的评论。keyword 填完整原帖链接或 ID；days=0，mode 选 sample 或 deep。",
-      "effect": "通过已授权抖音 CLI 联网读评并创建本地批次。sample 每帖最多 5 条一级评论和 2 条回复；deep 最多 20 条一级评论和 3 条回复。",
-      "example": {"keyword": "FROM_ORIGINAL_POST_URL", "days": 0, "mode": "sample", "request_id": "demo_collect_001"},
-      "next": "取回执的 run.run_id，交给 hotspot_leads；需要完整数据时用 hotspot_evidence。",
-      "http": "采集服务 POST /api/runs"
+      "summary": "通过本机已接入的抖音后端（当前优先 TikHub 只读适配器 S4-DOUYIN-TIKHUB）读取指定作品评论与楼中楼，或在余额充足时按关键词搜抖音并读评。",
+      "effect": "付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。受 TikHub 四平台共享日上限 ¥0.50 保护，超额入口返回 429 DAILY_BUDGET_EXCEEDED。传链接/ID 须 days=0；传关键词需 TikHub 已充值余额 > 0。sample 每帖最多 5 主评+2 回复；deep 最多 2 页×10 主评+3 回复；research 最多 4 页×15 主评+3 串×4 回复。",
+      "example": {
+        "keyword": "FROM_ORIGINAL_POST_URL",
+        "days": 0,
+        "mode": "sample",
+        "request_id": "demo_collect_001",
+        "allow_paid": false
+      },
+      "next": "示例只查看费用。授权执行后，取回执的 run.run_id，先用 hotspot_leads 看脱敏线索；需要完整数据或检查失败码时用 hotspot_evidence。",
+      "http": "采集服务 POST /api/runs（正文 JSON 含 keyword、days、mode、request_id）"
     },
     "hotspot_runs": {
       "summary": "列出最近 10 个抖音采集批次，含 run_id、状态、作品与评论数。",
@@ -113,58 +215,163 @@
     "hotspot_leads": {
       "summary": "按 run_id 查看少量评论线索和原帖链接。",
       "effect": "只读已有批次，无需重新采集。",
-      "example": {"run_id": "hot_FROM_COLLECT"},
+      "example": {
+        "run_id": "hot_FROM_COLLECT"
+      },
       "next": "需要检查上下文或采样失败原因时，用同一 run_id 调用 hotspot_evidence。",
       "http": "采集服务 GET /api/runs/{run_id}/leads"
     },
     "hotspot_evidence": {
       "summary": "按 run_id 读取完整批次，含作品、已采评论、回复及分项状态。",
       "effect": "只读已保存的证据；完整结果可能较长。",
-      "example": {"run_id": "hot_FROM_COLLECT"},
+      "example": {
+        "run_id": "hot_FROM_COLLECT"
+      },
       "next": "回到原帖核对评论及父评，报告中保留实际采样范围。",
       "http": "采集服务 GET /api/runs/{run_id}"
     },
     "hotspot_source_search": {
-      "summary": "指定平台和场景词，返回候选原帖或热词 items、observed_at 和 cached。",
-      "effect": "腾讯频道、微博和知乎的相同查询按北京时间当天与雷达共享回执，返回原观察时间。不同关键词可能命中同一帖。其余来源使用各自的采样缓存。",
-      "example": {"platform": "qqchannel", "query": "考试报名", "request_id": "demo_source_001"},
-      "next": "支持读评的原帖用 items[].id 调 hotspot_source_read；热词先按 refine_query 查具体原帖。",
+      "summary": "查指定平台的原帖或热词。微博和知乎用免费配额，QQ 频道需单独授权，B 站、V2EX 和 DCloud 提供公开入口。小红书、X、Reddit 经 TikHub。",
+      "effect": "仅小红书、X、Reddit 需付费确认。付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。腾讯频道、微博和知乎的相同查询按北京时间当天与雷达共享回执；bilibili 走免费公开只读接口（1 小时缓存）；xiaohongshu/twitter/reddit 经 TikHub 白名单调用（与抖音共用每日 ¥0.50 上限，1 小时缓存）。",
+      "example": {
+        "platform": "bilibili",
+        "query": "PDF 压缩",
+        "request_id": "demo_source_001"
+      },
+      "next": "支持读评的原帖用 items[].id 调 hotspot_source_read；热词（微博/X 趋势）先按 refine_query 查具体原帖。",
       "http": "地图服务 POST /api/problems/sources/{platform}/search，正文传 query、request_id"
     },
     "hotspot_source_read": {
-      "summary": "传上次搜索的平台和 post_id。腾讯频道、微博及 DCloud 支持按原帖采样评论。",
-      "effect": "缓存未命中时联网读指定来源。成功的原帖与评论保存在地图数据库，本工具返回采样回执。",
-      "example": {"platform": "qqchannel", "post_id": "FROM_SOURCE_SEARCH", "request_id": "demo_read_001"},
+      "summary": "传上次搜索的平台和 post_id。支持 bilibili（免费）、xiaohongshu/twitter/reddit（TikHub 共用预算）以及 qqchannel/weibo/dcloud 采样原帖与评论。",
+      "effect": "仅小红书、X、Reddit 需付费确认。付费工具只在用户已明确授权本次操作时传 allow_paid=true。未传或非布尔真值只返回费用说明。不能从历史调用、预算余额或搜索素材推断授权。缓存未命中时联网读指定来源。成功的原帖与评论保存在地图数据库，本工具返回采样回执。",
+      "example": {
+        "platform": "bilibili",
+        "post_id": "FROM_SOURCE_SEARCH",
+        "request_id": "demo_read_001"
+      },
       "next": "读取 status、comments_read、receipt 和 note；已有证据用 hotspot_problem_batch 整理。",
       "http": "地图服务 POST /api/problems/sources/{platform}/read，正文传 post_id、request_id"
     },
     "hotspot_dcloud": {
       "summary": "查看 uni-app 官方 GitHub 仓库近期公开 Issue。工具最多返回 5 个条目。",
       "effect": "默认只读缓存；refresh=true 时按缓存有效期联网更新。",
-      "example": {"refresh": false},
+      "example": {
+        "refresh": false
+      },
       "next": "从 items[].url 打开原帖；要采样评论，从 hotspot_source_search 选择 dcloud 开始。",
       "http": "采集服务 GET /api/sources/dcloud；更新用 POST /api/sources/dcloud/refresh，正文 {}"
     },
     "hotspot_v2ex": {
       "summary": "查看 V2EX 缓存热榜的前 5 个话题，含回复数和原帖链接。",
       "effect": "默认只读缓存；refresh=true 时按缓存有效期联网更新。",
-      "example": {"refresh": false},
+      "example": {
+        "refresh": false
+      },
       "next": "从 items[].url 查看讨论。榜单的回复数不代表本机已读取的评论条数。",
       "http": "采集服务 GET /api/sources/v2ex；更新用 POST /api/sources/v2ex/refresh，正文 {}"
     },
     "hotspot_problem_batch": {
       "summary": "读取 1–10 条待归组原话及上下文，返回 items 和候选问题 candidates。",
       "effect": "只读地图数据库。reprocess=true 用于复查 AI 的历史归属。",
-      "example": {"limit": 3},
+      "example": {
+        "limit": 3
+      },
       "next": "逐条分析；需要记录时，用原样的 evidence_id、version、batch_ref 调 hotspot_problem_suggest。复查分页沿用返回的 next_cursor。",
       "http": "地图服务 GET /api/problems/review/batch?limit=3&for_model=true"
     },
     "hotspot_problem_suggest": {
       "summary": "将一条评论标为 mention、context、no_issue 或 needs_review。前两类须附原话 quote，并在候选 problem_id 与 new_problem 中选一项。",
       "effect": "写入地图数据库，记录为 AI 归属；人工已核定的记录受保护。",
-      "example": {"request_id": "demo_review_001", "evidence_id": "ev_FROM_BATCH", "version": "FROM_BATCH_VERSION", "batch_ref": "FROM_BATCH_REF", "role": "needs_review"},
+      "example": {
+        "request_id": "demo_review_001",
+        "evidence_id": "ev_FROM_BATCH",
+        "version": "FROM_BATCH_VERSION",
+        "batch_ref": "FROM_BATCH_REF",
+        "role": "needs_review"
+      },
       "next": "以返回的 ok 和 state 确认结果。若批次引用过期或版本冲突，重新读取 hotspot_problem_batch 并复核。",
       "http": "地图服务 POST /api/problems/review/suggest"
+    },
+    "huashu_help": {
+      "summary": "查看七种写作场景和示例。",
+      "effect": "仅读取本地说明。",
+      "example": {
+        "scene": "group"
+      },
+      "next": "在聊天框输入 /huashu，补充获准的脱敏上下文。"
+    },
+    "huashu_prepare": {
+      "summary": "运营接入 v1。reply 和 group 只接收获准的脱敏片段。可选 sticker 传 intent 和 group_style，只有明确的同群习惯才填 common，不明用 unknown。post、video、sales、edit、learn 只给 scene。指定梗图可传 sticker.term，也可传 1–5 个公开短概念词 sticker.concepts 要求贴题命中（零命中返回 no_match 改用文字，不退化为通用图，不泄露待核编号或路径）。省略 term 和 concepts 才按 intent 返回核准库通用反应图。选填关系 relationship、语气 tone、笑点指向 target_of_joke、熟人梗 inside_joke 和排除标签 avoid_tags。对照候选的 visual 核对动作和误读风险。",
+      "effect": "只在本机判断。工具不写库、不联网、不发件。宿主可记录调用参数，不能传私人原文、账号凭据或任何发件指令。",
+      "example": {
+        "scene": "group",
+        "redacted": true,
+        "self": "我",
+        "target": "甲",
+        "text": "甲：@我，集合时间定了吗？"
+      },
+      "next": "仅当 version=1、ok=true 且 next=draft 时由当前调用者结合材料拟稿。meme 管文字梗。stickers.mode 为 optional 也可不用图，按关系和实际含义最多选一张。skip 不回、wait 等待、review 先核对。异常及其他结果暂停。send_allowed 恒为 false，交原流程审核。"
+    },
+    "huashu_sticker_search": {
+      "summary": "找图维护。默认 local 查本机已核准公共素材（支持 term 或 concepts）。查待核图用 leads，更新固定公开目录用 public。leads 支持传 concepts（1–5 个公开概念词）及语境字段（intent/tone/target_of_joke/relationship/avoid_tags/exclude/can_view_image/vector）做多概念与本地视觉向量选图，limit 最多 3；也兼容旧版 term/brief=true 与 bqb- 编号 ref（limit 最多 6）。禁传对话和私梗。运营用 huashu_prepare。",
+      "effect": "local、leads 完全离线且只读本机索引与 512 维视觉特征；特征库缺失或损坏时自动退化为文本检索。public 按需读取 ChineseBQB 文件目录，成功后本机缓存 24 小时。搜索词不外发，不下载原图，不用账号或付费通道。",
+      "example": {
+        "scope": "leads",
+        "concepts": [
+          "加班",
+          "疲惫",
+          "苦笑"
+        ],
+        "intent": "tired",
+        "tone": "playful",
+        "target_of_joke": "situation",
+        "limit": 3
+      },
+      "next": "选材优先用 scope=leads + concepts + 语境字段。先复用 cached（skip_image_read=true）；需看新图时按 read_first 调 huashu_sticker_learn，不合再看 read_backup，同轮最多读 2 张未读图。视觉近邻仅画面相似，不继承图义或已读状态。待核不能发。"
+    },
+    "huashu_sticker_import": {
+      "summary": "维护公共库。运营把有权共享的 PNG 或 GIF 放入本机表情包库 inbox，先只传文件名。",
+      "effect": "预检返回摘要。仅在人工核对授权和共享范围后，传 approved=true、原摘要、意图、标题、描述、标签、来源与许可才写库。禁止私图。",
+      "example": {
+        "file": "example.png"
+      },
+      "next": "核对 imported 或 duplicate。私聊图片、来路不明的网图及群成员头像不导入。"
+    },
+    "huashu_sticker_feedback": {
+      "summary": "仅登记获准的真实用图结果。用独立随机事件号去重。",
+      "effect": "确认后仅存事件摘要、图号、结果、时间。不含群名或对话，未回复不等于反感。",
+      "example": {
+        "id": "FROM_CONFIRMED_STICKER",
+        "event_id": "FROM_RANDOM_EVENT",
+        "outcome": "unknown"
+      },
+      "next": "核对 recorded、duplicate 或 conflict，结果不明时保留原事件号。不要用模拟选择或浏览次数充当效果。"
+    },
+    "huashu_sticker_trends": {
+      "summary": "按公开短词关联本地表情和近七日公开用法。可附图号查本机登记的用图结果。",
+      "effect": "只读本机，词频变化不等于图片传播趋势。没有真实图片传播证据时 imageTrend 为 unknown。",
+      "example": {
+        "term": "吃瓜"
+      },
+      "next": "公开词升温不能推翻本群禁用、近期疲劳或语义不明的判断。"
+    },
+    "huashu_trends": {
+      "summary": "按近 1–7 天采样窗口查公开原帖与榜单。lane 选 culture 文化、needs 需求、all 全部。term 限公开短词或表情，1–12 字。",
+      "effect": "默认 local 只读本机。lane=culture 可配 scope=public 免费更新固定公开榜并写缓存，搜索词只在本地匹配。禁止提交对话、私梗、身份。看 update、recent、usage、health 核对来源覆盖。",
+      "example": {
+        "term": "电子榨菜",
+        "lane": "culture",
+        "days": 7
+      },
+      "next": "七日查词看 pulse。按同来源三段占比判断升降，查看原文、问义与反感。近期热度不决定是否在该群使用。"
+    },
+    "huashu_sticker_learn": {
+      "summary": "按需解读公开图。先只传 ref。cached 复用，busy 跳过，均标 skip_image_read=true，needs_view 时当前 AI 先 read_image 读 reviewFile。",
+      "effect": "本机临时占用十分钟，按原图双摘要记到 SQLite，动图用本机 FFmpeg 抽帧。工具不调模型、不联网、不发件。",
+      "example": {
+        "ref": "bqb-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "next": "确实看到才回传 ref、ticket、viewed=seen、note。已看仍不确定时传 ref、ticket、viewed=seen、unclear=true 持久排除，不传 note。未能查看才传 ref、ticket、cancel=true。只是不适合当前群时仅本轮跳过。saved 已保存。禁传私聊和身份。每次重新判断群体语境，待核图不能发。"
     }
   }
 }

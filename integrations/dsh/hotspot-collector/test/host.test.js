@@ -20,7 +20,7 @@ test("host registers the shared discovery and evidence tools and cleans up the p
     effect(register) { cleanup = register(); },
     webServer: {register(value) { route = value; return () => {route = null;}; }}
   });
-  assert.deepEqual([...definitions.keys()].sort(), ["hotspot_collect","hotspot_dcloud","hotspot_evidence","hotspot_find","hotspot_help","hotspot_leads","hotspot_problem_batch","hotspot_problem_suggest","hotspot_radar_collect","hotspot_radar_publish","hotspot_radar_read","hotspot_runs","hotspot_source_read","hotspot_source_search","hotspot_topic_read","hotspot_topic_search","hotspot_v2ex"]);
+  assert.deepEqual([...definitions.keys()].sort(), ["hotspot_budget","hotspot_collect","hotspot_dcloud","hotspot_evidence","hotspot_find","hotspot_help","hotspot_leads","hotspot_problem_batch","hotspot_problem_suggest","hotspot_radar_collect","hotspot_radar_publish","hotspot_radar_read","hotspot_runs","hotspot_search","hotspot_source_read","hotspot_source_search","hotspot_topic_read","hotspot_topic_search","hotspot_v2ex","huashu_help","huashu_prepare","huashu_sticker_feedback","huashu_sticker_import","huashu_sticker_learn","huashu_sticker_search","huashu_sticker_trends","huashu_trends"]);
   assert.equal(route.path, "/api/hotspot-collector");
   assert.deepEqual(definitions.get("hotspot_find").parameters.required, ["keyword"]);
   const search = definitions.get("hotspot_topic_search");
@@ -38,7 +38,7 @@ test("host registers the shared discovery and evidence tools and cleans up the p
 test("Harness can discover and call help for every registered tool without any upstream service", async t => {
   const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("local help reached the network"));
   const definitions = new Map();
-  const tools = {register(definition) { definitions.set(definition.name, definition); }, get: name => definitions.get(name)};
+  const tools = {register(definition) { definitions.set(definition.name, definition); }, get() { assert.fail("no host root"); }};
   apply({tools, effect() {}, get() { assert.fail("help reached a host service"); }});
   const help = definitions.get("hotspot_help");
   assert.ok(help);
@@ -46,6 +46,9 @@ test("Harness can discover and call help for every registered tool without any u
   const names = [...definitions.keys()].filter(name => name !== help.name);
   assert.deepEqual(overview.tools.slice().sort(), names.slice().sort());
   assert.ok(overview.workflows.length);
+  assert.equal(overview.workflows[0].id, "platform-opportunities");
+  assert.ok(Array.isArray(overview.workflows[0].cards));
+  assert.match(overview.workflows[0].steps.join(" "), /官方公告/);
   for (const name of names) {
     const definition = definitions.get(name);
     const detail = await help.execute({tool:name});
@@ -64,6 +67,88 @@ test("Harness can discover and call help for every registered tool without any u
   assert.match(result[1].text, /hotspot_help.*hotspot_find/);
   await assert.rejects(definitions.get("hotspot_evidence").execute({run_id:"bad/id"}), /hotspot_help.*hotspot_evidence/);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("rc.5 requires a live owner peer and still enforces legacy rejection, origin and cost checks", async t => {
+  const unexpected = () => assert.fail("no tool, service or network expected");
+  t.mock.method(globalThis, "fetch", unexpected);
+  const app = makeHandler(() => ({}), unexpected);
+  const request = {method:"GET", url:"/api/hotspot-collector/api/usage"};
+  const live = {principal:{kind:"owner"}, signal:new AbortController().signal};
+  for (const [peer, status] of [
+    [undefined,503], [null,503], [{},401], [{principal:live.principal,signal:{}},401],
+    [{...live,signal:AbortSignal.abort()},401], [{signal:live.signal},403],
+    [{...live,principal:{kind:"guest"}},403], [live,200]
+  ]) {
+    const res = response();
+    await app({...request, peer:live}, res, peer);
+    assert.equal(res.status, status);
+  }
+  for (const denial of [401,403]) {
+    const res = response();
+    await makeHandler(() => ({requestRejection:() => denial}), unexpected)(request, res, live);
+    assert.equal(res.status, denial);
+  }
+  for (const [site,status] of [["cross-site",403],["same-origin",428]]) {
+    const res = response();
+    await app({method:"POST",url:"/api/hotspot-collector/api/topic-search",
+      headers:{"sec-fetch-site":site,"content-type":"application/json"},
+      async *[Symbol.asyncIterator]() { yield Buffer.from("{}"); }}, res, live);
+    assert.equal(res.status, status);
+  }
+  const controller = new AbortController();
+  const aborted = response();
+  await app({method:"POST",url:"/api/hotspot-collector/api/topic-search",
+    headers:{"content-type":"application/json","x-hotspot-cost":"confirmed"},
+    async *[Symbol.asyncIterator]() { yield Buffer.from("{}"); controller.abort(); }},
+    aborted, {...live,signal:controller.signal});
+  assert.equal(aborted.status,401);
+});
+
+test("panel and help share plugin registrations without a root or with only PTC run_code visible", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("unexpected network access"));
+  for (const mode of ["no-root","ptc"]) {
+    const definitions = new Map();
+    const cleanups = [];
+    let route;
+    const get = t.mock.fn(name => {
+      if (mode === "no-root") throw Error("ToolRegistryUnavailableError");
+      if (name === "run_code") return {name};
+    });
+    apply({
+      tools:{register(definition) { definitions.set(definition.name, definition); }, get},
+      effect(fn) { cleanups.push(fn()); },
+      get(name) { assert.equal(name, "connection"); return {}; },
+      webServer:{register(value) { route = value; return () => {route = null;}; }}
+    });
+    try {
+      assert.equal(route.auth ?? "required", "required");
+      const peer = {principal:{kind:"owner"},signal:new AbortController().signal};
+      const help = definitions.get("hotspot_help");
+      for (const [name,path,args] of [
+        ["hotspot_evidence","runs/sample_01",{run_id:"sample_01"}],
+        ["huashu_trends","writing/trends?days=3&lane=needs",{days:3,lane:"needs"}]
+      ]) {
+        const definition = definitions.get(name);
+        assert.deepEqual((await help.execute({tool:name})).parameters, definition.parameters);
+        const mock = t.mock.method(definition, "execute", async input => ({name,input}));
+        const res = response();
+        await route.handler({method:"GET",url:"/api/hotspot-collector/api/"+path}, res, peer);
+        assert.equal(res.status,200);
+        assert.deepEqual(res.body,{name,input:args});
+        assert.equal(mock.mock.callCount(),1);
+        mock.mock.restore();
+      }
+      assert.ok((await help.execute({tool:"run_code"})).error);
+      const denied = response();
+      await route.handler({method:"GET",url:"/api/hotspot-collector/api/run_code"}, denied, peer);
+      assert.equal(denied.status,404);
+      assert.equal(get.mock.callCount(),0);
+    } finally {
+      for (const cleanup of cleanups.reverse()) cleanup?.();
+    }
+  }
+  assert.equal(fetch.mock.callCount(),0);
 });
 
 test("authenticated usage route serves the packaged guide without a sidecar or tool dispatch",async t=>{
@@ -231,11 +316,11 @@ test("the native topic route delegates to the registered research tool and retur
     called=data;return {topic_id:"topic_one",state:"running"};
   }};}};
   const req={method:"POST",url:"/api/hotspot-collector/api/topic-search",
-    headers:{"content-type":"application/json","sec-fetch-site":"same-origin"},
+    headers:{"x-hotspot-cost":"confirmed","content-type":"application/json","sec-fetch-site":"same-origin"},
     async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(args));}};
   const res=response();
   await makeHandler(()=>({requestRejection(){}}),()=>registry)(req,res);
-  assert.deepEqual(called,args);assert.equal(res.status,202);
+  assert.deepEqual(called,{...args,allow_paid:true});assert.equal(res.status,202);
   assert.equal(res.headers["x-dsh-tool"],"hotspot_topic_search");assert.equal(res.body.topic_id,"topic_one");
 });
 
@@ -246,7 +331,7 @@ test("Fast review can only start with an authenticated manual POST to the panel"
     ()=>({verified:true,reason:""}));
   function request(method,site,content) {
     return {method,url:"/api/hotspot-collector/api/fast-review",
-      headers:{"sec-fetch-site":site,"content-type":"application/json"},
+      headers:{"x-hotspot-cost":"confirmed","sec-fetch-site":site,"content-type":"application/json"},
       async *[Symbol.asyncIterator](){ yield Buffer.from(content); }};
   }
   for (const [method,site,body,status] of [["GET","same-origin","",404],["POST","cross-site","{}",403],

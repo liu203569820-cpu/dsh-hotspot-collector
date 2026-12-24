@@ -24,6 +24,7 @@ if str(HERE) not in sys.path:
 from collector import fetch_live_source, load_source_registry, load_trendradar_handoff  # noqa: E402
 from douyin_cli import collect_douyin  # noqa: E402
 from douyin_discovery import collect_discovery  # noqa: E402
+from douyin_tikhub import SOURCE_ID as TIKHUB_SOURCE_ID, collect_douyin_tikhub, is_enabled as tikhub_enabled  # noqa: E402
 from engine import WorkflowEngine  # noqa: E402
 from renderer import render_brief_markdown, render_card_markdown, render_douyin_leads  # noqa: E402
 
@@ -85,8 +86,16 @@ def cmd_run_scheduled(args: argparse.Namespace, *, quiet: bool = False) -> int:
             if src.get("format") == "douyin_official_cli":
                 selected_type = args.douyin_type or ("video" if args.douyin_days else "both")
                 search_types = ("video", "image-text") if selected_type == "both" else (selected_type,)
+                provider = getattr(args, "douyin_provider", "auto")
+                use_tikhub = provider == "tikhub" or (provider == "auto" and tikhub_enabled())
+                if use_tikhub:
+                    active_src = {**src, "source_id": TIKHUB_SOURCE_ID}
+                    collector_fn = lambda term, **kw: collect_douyin_tikhub(term, budget_db=args.db, **kw)
+                else:
+                    active_src = src
+                    collector_fn = collect_douyin
                 health_events, discovery = collect_discovery(
-                    src, args.keyword, collect_douyin, search_types=search_types, publish_time=args.douyin_days,
+                    active_src, args.keyword, collector_fn, search_types=search_types, publish_time=args.douyin_days,
                     sort_type=args.douyin_sort, limit=args.douyin_works, comment_limit=args.douyin_comments,
                     reply_limit=args.douyin_replies, comment_pages=args.douyin_pages, reply_threads=args.douyin_reply_threads,
                     timeout=45.0 if args.timeout is None else args.timeout,
@@ -216,6 +225,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_sch.add_argument("--douyin-sort", type=int, choices=(0, 1, 2), default=0, help="作品排序，0=综合、1=最多点赞、2=最新发布")
     p_sch.add_argument("--douyin-type", choices=("both", "video", "image-text"),
                        help="默认搜视频与图文；指定非零天数时默认仅搜支持发布时窗的视频")
+    p_sch.add_argument("--douyin-provider", choices=("auto", "official", "tikhub"), default="auto",
+                       help="抖音采集后端：auto 在显式启用 TikHub 且已配置密钥时使用 TikHub，否则走官方 CLI")
     p_sch.add_argument("--out-brief", help="输出 Markdown 简报路径")
     p_sch.add_argument("--out-json", help="输出快照 JSON 路径")
     stdout_mode = p_sch.add_mutually_exclusive_group()

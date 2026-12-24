@@ -11,7 +11,7 @@ const names = {
   failed: "采集失败", error: "请求失败", unavailable: "暂不可用", auth_required: "需要授权",
   rate_limited: "触发限流", access_denied: "无权读取", invalid_response: "返回异常",
   interrupted: "已中断", not_run: "未执行", unsupported_filter: "不支持此筛选", FETCH_OK_MATCHED: "有匹配",
-  FETCH_OK_EMPTY: "返回为空", FETCH_FAILED: "采集失败", api_retired: "接口下线"
+  FETCH_OK_EMPTY: "返回为空", FETCH_FAILED: "采集失败", api_retired: "接口下线", budget_exceeded: "已达日预算上限"
 };
 const operations = {
   "search video": "搜索视频", "search image-text": "搜索图文", "comment list": "读取一级评论",
@@ -22,6 +22,8 @@ const clock = new Intl.DateTimeFormat("zh-CN", {
 });
 let selected = new URL(location.href).searchParams.get("run") || "";
 let active = null, current = null, tab = "leads", pending = null, sending = false, searching = false, lastDiscovery = null;
+let liveKeywordSearch = false;
+let paidProvider = false;
 let revision = 0, refreshing = false, listSignature = "", selectedSignature = "", tracking = "", lastPoll = 0;
 let priorDays = "0";
 let lookingOnline = false, topicRequest = null, topicReport = null, topicRevision = 0;
@@ -80,11 +82,16 @@ function syncButton() {
   button.textContent = direct ? (sending ? "正在提交…" : active ? "采集中…" : "读最新评论") : (searching ? "正在查找…" : "查已有样本");
   button.className = direct || !inDsh ? "primary" : "secondary";
   const online = byId("find-topic");
-  online.hidden = direct; online.disabled = direct || lookingOnline || topicBusy(topicReport);
-  online.className = inDsh ? "primary" : "secondary";
-  online.textContent = lookingOnline ? "正在发现…" : topicBusy(topicReport) ? "正在研究…" : inDsh ? "发现新作品" : "在 DSH 内发现";
+  online.hidden = direct; online.disabled = direct || lookingOnline || topicBusy(topicReport) || (!inDsh && liveKeywordSearch && (sending || Boolean(active)));
+  online.className = inDsh || liveKeywordSearch ? "primary" : "secondary";
+  online.textContent = lookingOnline ? "正在发现…" : topicBusy(topicReport) ? "正在研究…" : inDsh ? "发现新作品" : liveKeywordSearch ? "联网直搜" : "在 DSH 内发现";
 }
 async function api(path, options = {}) {
+  if (!inDsh && paidProvider && path === "runs" && options.method === "POST") {
+    if (!window.confirm("使用 TikHub 采集可能产生费用，实际费用以服务商账单为准。确认本次采集？"))
+      throw Error("已取消，未提交本次请求。");
+    options.headers = {...options.headers, "x-hotspot-cost": "confirmed"};
+  }
   const result = await fetch("./api/" + path, {cache: "no-store", signal:AbortSignal.timeout(18000), ...options});
   let data;
   try { data = await result.json(); } catch { throw new Error("服务没有返回可用数据"); }
@@ -515,7 +522,7 @@ function renderLog(out) {
       number(counts.root_pages) + " 页 · 下探 " + number(counts.reply_threads) + " 个回复串"));
     const stopNames = {source_exhausted:"到达来源末页",page_budget:"已达页数上限",no_new_text:"本页没有新增文本",
       no_next_cursor:"无可用翻页游标",thread_budget:"已达回复串上限",selected_threads_read:"已读完所选回复串",
-      no_eligible_threads:"没有可下探的回复串",disabled:"未启用"};
+      no_eligible_threads:"没有可下探的回复串",disabled:"未启用",budget_exceeded:"已达今日预算上限"};
     for (const stop of current.research.stops || []) {
       const label = reason => stopNames[reason] || names[reason] || reason || "未知";
       out.append(element("p","micro","一级评论结束原因 · " + label(stop.root_stop) + "。回复结束原因 · " + label(stop.reply_stop)));
@@ -605,7 +612,12 @@ async function refresh(force = false) {
   refreshing = true;
   lastPoll = Date.now();
   try {
-    const result = await api("runs"), runs = result.runs || [];
+    const [result, healthInfo] = await Promise.all([api("runs"), api("health").catch(() => null)]);
+    const runs = result.runs || [];
+    if (healthInfo?.capabilities) {
+      paidProvider = healthInfo.capabilities.douyin_provider === "tikhub";
+      liveKeywordSearch = Boolean(healthInfo.capabilities.live_keyword_search);
+    }
     health(true); active = result.active_run_id || null; syncButton();
     const sig = JSON.stringify(runs);
     if (sig !== listSignature) { renderRuns(runs); listSignature = sig; }
@@ -714,7 +726,28 @@ byId("collector").addEventListener("submit", async event => {
   if (!target) {
     if (event.submitter !== byId("collect") && inDsh) { await searchTopic(value); return; }
     if (event.submitter === byId("find-topic") && !inDsh) {
-      notice("在 DSH 左侧打开“热点采集器”，输入选题后点“发现新作品”。结果会同步到本页。"); return;
+      if (!liveKeywordSearch) {
+        notice("在 DSH 左侧打开“热点采集器”，输入选题后点“发现新作品”。结果会同步到本页。"); return;
+      }
+      if (sending || active) return;
+      const spec = {keyword:value, days:Number(byId("days").value) || 0, mode:byId("mode").value};
+      const signature = JSON.stringify(spec);
+      if (!pending || pending.signature !== signature) pending = {signature, id: crypto.randomUUID()};
+      sending = true; syncButton(); notice("正在提交抖音关键词检索…");
+      try {
+        const data = await api("runs", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...spec, request_id:pending.id})});
+        const id = data.run?.run_id;
+        if (!id) throw new Error("服务未返回批次 ID");
+        pending = null; current = null; tab = "leads"; tracking = id;
+        byId("discover").hidden = true;
+        active = ["queued","running"].includes(data.run.state) ? id : active;
+        notice(data.reused ? "已找到该请求对应的批次。" : "已提交抖音关键词检索与读评，将自动显示结果。");
+        await selectRun(id); await refresh();
+      } catch (err) {
+        if (err.status && err.status < 500) pending = null;
+        notice("提交未确认：" + err.message, true);
+      } finally { sending = false; syncButton(); }
+      return;
     }
     if (searching) return;
     searching = true; syncButton(); notice(""); byId("discover").hidden = true;

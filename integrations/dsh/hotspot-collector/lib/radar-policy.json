@@ -1,5 +1,8 @@
 {
   "daily_estimate_cny": 0.50,
+  "douyin_daily_cny": 0.50,
+  "total_daily_cny": 1.00,
+  "topic_search_query_estimate_cny": 0.02,
   "platform_weights": {
     "douyin": 30,
     "weibo": 25,

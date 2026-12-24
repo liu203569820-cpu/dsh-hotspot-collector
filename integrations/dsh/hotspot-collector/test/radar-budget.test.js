@@ -4,6 +4,8 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {openBudgetLedger,registerBudget,spendForDay} from "../lib/radar-budget.js";
+import {makeFastReview} from "../lib/fast-review.js";
+import {makeTopicSearch} from "../lib/topic-search.js";
 
 const morning=Date.parse("2026-12-05T07:00:00+08:00");
 const route={provider:"deepseek-official",model:"deepseek-flash",reasoningEffort:"off"};
@@ -91,4 +93,67 @@ test("actual stream boundary clamps output, isolates other chats and starts free
   assert.equal(collects,1);
   assert.equal(calls,1);
   assert.equal(callbacks["llm/stream"]({...opt,sessionId:"other"},()=>42),42);
+});
+
+test("radar model, Fast review, and DSH topic search share the same ¥0.50/day cap", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "shared-other-budget-"));
+  const budgetFile = join(dir, "budget.sqlite3");
+  const ledger = openBudgetLedger(budgetFile);
+  t.after(() => { ledger.close(); rmSync(dir, {recursive:true, force:true}); });
+
+  const dayTime = Date.parse("2026-12-07T07:00:00+08:00");
+  // 1. 晨报研判先花掉 ¥0.45（45,000,000 units）
+  const r1 = ledger.reserve(admission(dayTime, [step()], 45_000_000));
+  ledger.settle(r1, counts(450_000), dayTime);
+
+  // 2. DSH 联网发现消耗 2 次查询（每次 ¥0.02 = ¥0.04，合计 ¥0.49）
+  let webCalls = 0;
+  const search = makeTopicSearch(
+    () => ({search: async () => { webCalls++; return {sources:[{url:"https://www.douyin.com/video/7710000000000000101"}]}; }}),
+    async () => null,
+    {ledgerFile: join(dir, "topic.sqlite3"), budget: ledger, now: () => dayTime}
+  );
+  const res = await search.find("考试报名", "req-search-1");
+  assert.equal(webCalls, 2);
+  assert.equal(res.query_count, 2);
+  assert.equal(ledger.summary(dayTime).spent_cny_est, 0.49);
+
+  // 3. 剩余仅 ¥0.01，再发新词联网搜索（需 ¥0.02）应被 429 拦截且不调用上游
+  await assert.rejects(
+    search.find("另一个新词", "req-search-2"),
+    err => err.status === 429 && err.payload?.error?.code === "OTHER_DAILY_BUDGET_EXCEEDED"
+  );
+  assert.equal(webCalls, 2);
+
+  // 4. Fast 深读仍受同一 ¥0.50 池约束：¥0.01 余量够跑 1 次小样本（实算 ¥0.0009），但超额则直接跳过
+  let fastCalls = 0;
+  const review = makeFastReview({
+    now: () => dayTime,
+    budget: ledger,
+    getEvidence: async ({run_id}) => [{url:"https://www.douyin.com/video/7710000000000000101", comment_id:"c-" + run_id, text:"卡住了-" + run_id}],
+    complete: async ({onUsage}) => {
+      fastCalls++;
+      onUsage?.(counts(500, 0, 100)); // 500*100 + 100*400 = 90,000 units (¥0.0009)
+      return "卡点见 [1]";
+    },
+  });
+  const okFast = await review({run_id: "r1"});
+  assert.equal(okFast.state, "done");
+  assert.equal(fastCalls, 1);
+
+  // 5. 再补占 900,000 units（¥0.009，合计 ¥0.4999）后，新的 Fast 深读与晨报研判都会被拦在 ¥0.50 以内
+  ledger.reserveOther({kind: "fast_review", time: dayTime, estimate: 900_000});
+  const blockedFast = await review({run_id: "r2"});
+  assert.equal(blockedFast.state, "skipped");
+  assert.match(blockedFast.reason, /¥0\.50/);
+  assert.equal(fastCalls, 1);
+
+  const eventsAfter = [step(), reply(1, dayTime, counts(450_000)), step(2)];
+  assert.throws(() => ledger.reserve(admission(dayTime, eventsAfter, 500_000)), /超过 ¥0\.50/);
+  assert.ok(ledger.summary(dayTime).spent_cny_est <= 0.50);
+
+  // 6. 北京时间次日自动重置为满额 ¥0.50
+  const nextDay = Date.parse("2026-12-08T07:00:00+08:00");
+  assert.equal(ledger.summary(nextDay).spent_cny_est, 0);
+  assert.equal(ledger.summary(nextDay).remaining_cny_est, 0.5);
 });

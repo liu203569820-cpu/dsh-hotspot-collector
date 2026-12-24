@@ -255,7 +255,15 @@ def _external_url(platform, work_id, url):
         return None
     if platform == "qqchannel":
         return url if re.fullmatch(r"https://pd\.qq\.com/s/[A-Za-z0-9_-]+", url) else None
-    if platform == "zhihu":
+    if platform == "bilibili":
+        canonical = f"https://www.bilibili.com/video/{work_id}" if re.fullmatch(r"BV[A-Za-z0-9]{10}", work_id) else ""
+    elif platform == "xiaohongshu":
+        canonical = f"https://www.xiaohongshu.com/explore/{work_id}" if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", work_id) else ""
+    elif platform == "twitter":
+        canonical = f"https://x.com/i/status/{work_id}" if re.fullmatch(r"[1-9][0-9]{0,24}", work_id) else ""
+    elif platform == "reddit":
+        canonical = f"https://www.reddit.com/comments/{work_id}" if re.fullmatch(r"[a-z0-9]{4,16}", work_id) else ""
+    elif platform == "zhihu":
         match = re.fullmatch(r"(q|a|p):([1-9][0-9]*)(?::([1-9][0-9]*))?", work_id)
         if not match:
             return None

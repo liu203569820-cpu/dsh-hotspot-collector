@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "vector_dim": 512,
+  "concepts": [
+    {
+      "id": "tired_collapse",
+      "label": "疲惫",
+      "intents": [
+        "tired"
+      ],
+      "terms": [
+        "疲惫",
+        "累瘫",
+        "累死了",
+        "心累",
+        "好累",
+        "生无可恋",
+        "硬撑"
+      ],
+      "visual": false
+    },
+    {
+      "id": "sleep_rest",
+      "label": "休息",
+      "intents": [
+        "tired"
+      ],
+      "terms": [
+        "睡觉",
+        "休息",
+        "困倦",
+        "晚安",
+        "熬夜",
+        "好困"
+      ],
+      "visual": false
+    },
+    {
+      "id": "overtime_desk",
+      "label": "加班",
+      "intents": [
+        "tired"
+      ],
+      "terms": [
+        "加班",
+        "熬夜",
+        "赶工"
+      ],
+      "visual": false
+    },
+    {
+      "id": "off_work_relief",
+      "label": "下班",
+      "intents": [
+        "wave"
+      ],
+      "terms": [
+        "下班",
+        "收工",
+        "打卡"
+      ],
+      "visual": false
+    },
+    {
+      "id": "watch",
+      "label": "围观",
+      "intents": [
+        "curious"
+      ],
+      "terms": [
+        "围观",
+        "吃瓜",
+        "暗中观察",
+        "偷看",
+        "探头"
+      ],
+      "visual": false
+    },
+    {
+      "id": "hug_intimate",
+      "label": "拥抱",
+      "intents": [
+        "hug"
+      ],
+      "terms": [
+        "抱抱",
+        "拥抱",
+        "抱一下",
+        "亲我",
+        "亲你",
+        "亲亲"
+      ],
+      "visual": false
+    },
+    {
+      "id": "pat",
+      "label": "安慰",
+      "intents": [
+        "comfort"
+      ],
+      "terms": [
+        "摸头",
+        "摸摸头",
+        "拍拍头"
+      ],
+      "visual": false
+    },
+    {
+      "id": "tea",
+      "label": "关心",
+      "intents": [
+        "comfort"
+      ],
+      "terms": [
+        "辛苦了",
+        "喝茶",
+        "热饮",
+        "热茶"
+      ],
+      "visual": false
+    },
+    {
+      "id": "bye",
+      "label": "再见",
+      "intents": [
+        "wave"
+      ],
+      "terms": [
+        "再见",
+        "拜拜",
+        "挥手"
+      ],
+      "visual": false
+    },
+    {
+      "id": "applaud_celebrate",
+      "label": "祝贺",
+      "intents": [
+        "celebrate"
+      ],
+      "terms": [
+        "庆祝",
+        "撒花",
+        "祝贺"
+      ],
+      "visual": false
+    },
+    {
+      "id": "laugh_hard",
+      "label": "微笑",
+      "intents": [
+        "laugh"
+      ],
+      "terms": [
+        "大笑",
+        "哈哈哈",
+        "笑死"
+      ],
+      "visual": false
+    },
+    {
+      "id": "angry_table",
+      "label": "愤怒",
+      "intents": [],
+      "terms": [
+        "掀桌",
+        "生气",
+        "发火"
+      ],
+      "visual": false
+    },
+    {
+      "id": "slip_run",
+      "label": "离开",
+      "intents": [
+        "wave"
+      ],
+      "terms": [
+        "溜了",
+        "开溜",
+        "跑了"
+      ],
+      "visual": false
+    },
+    {
+      "id": "question_confused",
+      "label": "疑问",
+      "intents": [
+        "curious"
+      ],
+      "terms": [
+        "疑问",
+        "迷惑",
+        "不理解"
+      ],
+      "visual": false
+    },
+    {
+      "id": "agree_ok",
+      "label": "赞成",
+      "intents": [
+        "agree"
+      ],
+      "terms": [
+        "可以",
+        "没问题",
+        "赞同",
+        "同意",
+        "好的"
+      ],
+      "visual": false
+    },
+    {
+      "id": "cry_sad",
+      "label": "难过",
+      "intents": [
+        "comfort"
+      ],
+      "terms": [
+        "流泪",
+        "大哭",
+        "呜呜"
+      ],
+      "visual": false
+    },
+    {
+      "id": "apology_sorry",
+      "label": "抱歉",
+      "intents": [
+        "awkward"
+      ],
+      "terms": [
+        "道歉",
+        "抱歉",
+        "对不起"
+      ],
+      "visual": false
+    },
+    {
+      "id": "cool_sunglasses",
+      "label": "得意",
+      "intents": [],
+      "terms": [
+        "得意",
+        "炫耀",
+        "耍酷"
+      ],
+      "visual": false
+    },
+    {
+      "id": "slacking_fish",
+      "label": "偷懒",
+      "intents": [],
+      "terms": [
+        "摸鱼",
+        "偷懒"
+      ],
+      "visual": false
+    },
+    {
+      "id": "heart_thanks",
+      "label": "感谢",
+      "intents": [
+        "thanks"
+      ],
+      "terms": [
+        "谢谢",
+        "感谢",
+        "多谢"
+      ],
+      "visual": false
+    },
+    {
+      "id": "cheer_fight",
+      "label": "加油",
+      "intents": [
+        "cheer"
+      ],
+      "terms": [
+        "加油",
+        "努力",
+        "鼓劲"
+      ],
+      "visual": false
+    },
+    {
+      "id": "surprise",
+      "label": "惊讶",
+      "intents": [
+        "surprise"
+      ],
+      "terms": [
+        "意外",
+        "惊讶",
+        "没想到"
+      ],
+      "visual": false
+    }
+  ]
+}

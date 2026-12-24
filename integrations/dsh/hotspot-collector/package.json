@@ -1,12 +1,13 @@
 {
   "name": "@weicheng/dsh-hotspot-collector",
-  "version": "1.0.0",
-  "description": "多来源热点采集器：查原帖、评论和历史记录。调用 hotspot_help 查看用法、示例与费用说明。",
+  "version": "1.9.0",
+  "description": "热点与话术 · 表情包与文字统一走 huashu_prepare，付费补采需确认。/huashu 由当前调用者写草稿，使用方法见 hotspot_help。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./prepare": "./lib/writing/prepare.js",
     "./usage": "./lib/usage.json",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
@@ -17,7 +18,7 @@
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.5 <0.4.0-0"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -39,6 +40,8 @@
     "directory": "integrations/dsh/hotspot-collector"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
-  }
+    "test": "node --test test/*.test.js",
+    "check:client": "node sync-client.mjs --check"
+  },
+  "displayName": "热点与话术"
 }

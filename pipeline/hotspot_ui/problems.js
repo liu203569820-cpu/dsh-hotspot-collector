@@ -44,6 +44,12 @@ async function api(path, body) {
   if (body) {
     options.method = "POST";
     options.headers = {"Content-Type": "application/json"};
+    if (!location.pathname.split("/").includes("hotspot-collector") &&
+        /^problems\/sources\/(?:xiaohongshu|twitter|reddit)\/(?:search|read)$/.test(path)) {
+      if (!window.confirm("使用 TikHub 采集可能产生费用，实际费用以服务商账单为准。确认本次采集？"))
+        throw Error("已取消，未提交本次请求。");
+      options.headers["x-hotspot-cost"] = "confirmed";
+    }
     options.body = JSON.stringify(body);
     if (new TextEncoder().encode(options.body).length > 4096) throw Error("提交超过 4 KB，请缩短说明或减少所选评论。");
   }
@@ -456,7 +462,11 @@ async function loadOverview(quiet = false) {
   }
 }
 
-const sourceLabels = {douyin:"抖音", qqchannel:"腾讯频道", weibo:"微博", zhihu:"知乎", dcloud:"DCloud · GitHub", v2ex:"V2EX", miniprogram_github:"小程序 GitHub", superuser:"Super User"};
+const sourceLabels = {
+  douyin:"抖音", qqchannel:"腾讯频道", weibo:"微博", zhihu:"知乎", dcloud:"DCloud · GitHub", v2ex:"V2EX",
+  miniprogram_github:"小程序 GitHub", superuser:"Super User",
+  bilibili:"B站", xiaohongshu:"小红书", twitter:"X / Twitter", reddit:"Reddit",
+};
 const originalPatterns = {
   douyin: /^https:\/\/www\.douyin\.com\/(?:video|note)\/[0-9]+\/?$/,
   qqchannel: /^https:\/\/pd\.qq\.com\/s\/[\w-]+\/?$/,
@@ -466,6 +476,10 @@ const originalPatterns = {
   miniprogram_github: /^https:\/\/github\.com\/(?:NervJS\/taro|Tencent\/tdesign-miniprogram|wechat-miniprogram\/miniprogram-simulate)\/issues\/[0-9]+\/?$/i,
   superuser: /^https:\/\/superuser\.com\/questions\/[0-9]+(?:\/[a-zA-Z0-9_%~-]+)?\/?$/,
   v2ex: /^https:\/\/www\.v2ex\.com\/t\/[0-9]+\/?$/,
+  bilibili: /^https:\/\/www\.bilibili\.com\/video\/BV[A-Za-z0-9]{10}\/?$/,
+  xiaohongshu: /^https:\/\/www\.xiaohongshu\.com\/explore\/[A-Za-z0-9_-]{8,64}\/?$/,
+  twitter: /^https:\/\/x\.com\/i\/status\/[1-9][0-9]{0,24}\/?$/,
+  reddit: /^https:\/\/www\.reddit\.com\/comments\/[a-z0-9]{4,16}\/?$/,
 };
 function originalLink(raw, platform = "douyin") {
   try {
@@ -786,6 +800,10 @@ const sourceHelp = {
   zhihu:"通过知乎开放平台搜索，留空查看热榜。可打开原问答，第三方评论正文的权限待核。",
   dcloud:"列出 uni-app 仓库近期更新的公开问题，可用关键词筛选列表。选定 Issue 后读取前 20 条评论。",
   v2ex:"列出社区热榜，可用关键词筛选当前榜单。打开原帖查看回复。",
+  bilibili:"直连 B站免费公开只读接口（零 API 费）：留空看综合热门榜，输入关键词搜视频，选中后采样热评与楼中楼。",
+  xiaohongshu:"经 TikHub 小红书 App-V2 精简白名单搜笔记（留空看创作者热点灵感）并采样一二级评论，与抖音共用每日 ¥0.50 上限。",
+  twitter:"经 TikHub Twitter-Web 精简白名单搜推文（留空看美国区热门趋势）并采样评论，与抖音共用每日 ¥0.50 上限。",
+  reddit:"经 TikHub Reddit-App 精简白名单搜帖（留空看当日热门榜）并采样评论，与抖音共用每日 ¥0.50 上限。",
 };
 const sourcePlatform = get("source-platform"), sourceQuery = get("source-query");
 const sourceList = get("source-results");

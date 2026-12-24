@@ -71,7 +71,7 @@ def problems_router(db, archive, *, preview=False, fact_db=None, radar_root=None
     @router.get("/review/batch")
     def batch(limit: int = Query(5, ge=1, le=10), reprocess: bool = False, for_model: bool = True,
               cursor: str | None = Query(None, max_length=256),
-              platform: Literal["douyin","qqchannel","weibo","zhihu","dcloud","v2ex","miniprogram_github","superuser"] | None = None):
+              platform: Literal["douyin","qqchannel","weibo","zhihu","dcloud","v2ex","miniprogram_github","superuser","bilibili","xiaohongshu","twitter","reddit"] | None = None):
         try:
             return review_batch(db, limit, reprocess=reprocess, for_model=for_model, cursor=cursor, platform=platform)
         except ReviewError as exc:

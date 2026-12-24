@@ -8,10 +8,39 @@
       "source_tier": "S4",
       "url": "https://www.douyin.com/",
       "format": "douyin_official_cli",
-      "search_terms": ["证件照 压缩 上传失败", "PDF 签名 小程序"],
+      "search_terms": [
+        "证件照 压缩 上传失败",
+        "PDF 签名 小程序"
+      ],
       "max_freq": "on-demand",
       "compliance_status": "OFFICIAL_CLI_REQUIRES_USER_ACCESS",
       "compliance_note": "仅调用官方 CLI 已授权的只读接口；搜索样本用于发现线索，保留原作品链接和脱敏短摘。",
+      "enabled": true
+    },
+    {
+      "source_id": "S4-BAIDU-HOT",
+      "name": "百度热搜",
+      "source_tier": "S4",
+      "url": "https://top.baidu.com/board?tab=realtime",
+      "format": "public_html",
+      "activation": "plugin_on_demand",
+      "consumer": "dev_check_boards",
+      "max_freq": "1/hour",
+      "compliance_status": "PUBLIC_READ_ONLY",
+      "compliance_note": "开发台公共榜单专用。仅匿名只读，禁止登录、发帖、回评。每档只读一页榜单。",
+      "enabled": true
+    },
+    {
+      "source_id": "S4-TIEBA-HOT",
+      "name": "贴吧热议",
+      "source_tier": "S4",
+      "url": "https://tieba.baidu.com/hottopic/browse/topicList?res_type=1",
+      "format": "public_html",
+      "activation": "plugin_on_demand",
+      "consumer": "dev_check_boards",
+      "max_freq": "1/hour",
+      "compliance_status": "PUBLIC_READ_ONLY",
+      "compliance_note": "开发台公共榜单专用。仅匿名只读，禁止登录、发帖、回评。每档只读一页榜单。仅补读一个已上榜话题的原帖索引。",
       "enabled": true
     },
     {

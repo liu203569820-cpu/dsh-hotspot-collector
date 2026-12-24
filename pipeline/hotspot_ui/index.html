@@ -23,6 +23,21 @@
         <span class="health" id="health" role="status">连接中</span>
       </nav>
     </header>
+    <section id="opportunities" aria-labelledby="opp-title">
+      <header class="opp-head">
+        <h2 id="opp-title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" aria-hidden="true"><path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></svg>官方活动与扶持</h2>
+        <span class="opp-account" id="opp-count">平台清单</span>
+        <span id="opp-checked" role="status">正在读取本地清单…</span>
+        <button id="opp-reload" type="button" class="textbutton" title="重新读取本地清单">刷新</button>
+      </header>
+      <div id="opp-filters" role="group" aria-label="按平台筛选"></div>
+      <div class="opp-overview">
+        <div id="opp-pick" aria-live="polite"></div>
+        <div id="opp-next" hidden></div>
+        <button id="opp-toggle" type="button" aria-expanded="false" aria-controls="opp-list" hidden>查看全部</button>
+      </div>
+      <div id="opp-list" hidden></div>
+    </section>
     <section class="needs-preview" aria-labelledby="needs-preview-title">
       <div class="needs-preview-head">
         <div><p class="needs-period">近 7 天</p><h2 id="needs-preview-title">需求占比画板</h2></div>

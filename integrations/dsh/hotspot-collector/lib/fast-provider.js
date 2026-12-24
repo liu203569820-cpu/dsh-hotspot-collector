@@ -47,7 +47,7 @@ export function fastRouteVerified(ctx) {
 }
 
 export function makeFastCompletion(ctx) {
-  return async ({messages, maxTokens, checkWindow}) => {
+  return async ({messages, maxTokens, checkWindow, onUsage}) => {
     if (typeof checkWindow !== "function" || checkWindow() !== true) return skip(PEAK);
     if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 512) {
       return skip("未确认输出上限，本次跳过。");
@@ -85,9 +85,14 @@ export function makeFastCompletion(ctx) {
       const options = {...prepared.config, system, messages:userMessages, signal};
       const blocks = [];
       let complete = false;
+      let usage;
       for await (const chunk of prepared.stream(options)) {
+        if (chunk.type === "usage") usage = chunk.usage;
         if (chunk.type === "block-end" && chunk.block.type === "text") blocks.push(chunk.block.text);
         if (chunk.type === "finish") complete = chunk.reason.kind === "stop";
+      }
+      if (usage && typeof onUsage === "function") {
+        try { onUsage(usage); } catch { /* 记账回调失败不影响主流程 */ }
       }
       const output = blocks.join("").trim();
       if (complete && output) return output;

@@ -1,30 +1,52 @@
-# DSH 热点采集器 · 插件与工具指南
+# 热点与话术 · DSH 插件与工具指南
 
 此目录包含桌面侧栏、DSH 工具和宿主搜索适配器。先从仓库根目录安装 Python 依赖，再将本目录的绝对路径添加到 DSH 插件管理。仓库内的 `pipeline/` 提供本地服务、网页和 SQLite 存储。[安装与开发说明](../../../README.md)
 
 ## 从一条线索读到原帖
 
-1. 在 DSH 侧栏打开「热点采集器」，输入「考试报名」查已有样本，或者在对话中调用 `hotspot_find({"keyword":"考试报名","limit":3})`。刚安装时没有历史样本。
+1. 在 DSH 侧栏打开「热点与话术」的「热点采集」，输入「考试报名」查已有样本，或者在对话中调用 `hotspot_find({"keyword":"考试报名","limit":3})`。刚安装时没有历史样本。
 2. 如需新的抖音作品，从 DSH 工作台按选题发现候选，或给出作品链接，再选浅采或深读。服务保留实际读到的评论、父评、原帖链接和采样时间。部分成功与空结果可在批次中查看。
 3. 打开「跨平台采集」，选择其他来源并搜索或刷新。从返回列表选择原帖。支持读评的来源提供采样入口；知乎和 V2EX 目前提供线索及回链。
-4. 在「需求地图」中点开问题气泡查看证据。「整理本来源评论」支持把已有原话归入同一问题，并保留原帖入口供人工复核。
+4. 在「需求地图」中点开问题色块查看证据。「整理本来源评论」支持把已有原话归入同一问题，并保留原帖入口供人工复核。
 
 在网页点击「使用方法」或调用 `hotspot_help({})` 查看流程。传入工具名即可查看参数、样例和操作影响，例如 `hotspot_help({"tool":"hotspot_collect"})`。[使用指南 JSON](lib/usage.json)
+
+## 话术写作
+
+1. 在 DSH 侧栏切到「话术写作」，挑一个场景。也可在会话里调用 `huashu_help({})` 查看七种用法，或用 `huashu_help({"scene":"sales"})` 读取「讲产品」示例。
+2. 核对本机归档的来源和日期，点原帖旁的「带到写作」，再点「放入」加入当前组。补充准备写给谁、哪些事实已核实、哪些内容不能承诺。切换场景前后的草稿彼此独立，关闭面板前请自行保存。
+3. 先读一遍生成的提示，确认已去除私人信息，再复制到会话。安装了对应技能的环境可使用 `/huashu`。本仓库不附带个人技能目录。若宿主没有这条命令，去掉开头的 `/huashu`，将余下要求作为普通消息发送即可。模型由当前会话提供，提交后适用其数据和计费规则。
+
+`huashu_prepare` 用于准备写作材料。公开版不附带个人素材库、视觉模型、图片特征或表情包，空库可先用文字场景。需要抽取本机授权视频帧时才用到 PATH 中的 ffmpeg。请勿提交私人对话、图片库或凭据。
+
+如需使用自己的表情包，请在仓库根目录下新建 `outputs/表情包库/inbox`，放入有授权的 PNG 或 GIF。用 `huashu_sticker_import` 预检文件名、来源与授权信息，人工确认范围和原图摘要后，才可设置 `approved=true` 并附预检的 SHA-256 导入。素材库保留在本机，Git 忽略 `outputs/`。
 
 ## 账号与外部来源
 
 | 来源 | 准备与支持范围 |
 | --- | --- |
 | 抖音 | 使用本人授权的抖音开放平台 CLI。读评需要 `video get`、`comment list`、`comment reply-list` 等命令。Windows 适配器优先选取本机 `douyin-open-cli/releases/1.0.10/unpacked` 下的可执行文件，再查常规安装目录和 PATH。选题发现使用 DSH 宿主的网页搜索。[抖音开放平台](https://developer.open-douyin.com/) |
+| B 站 | 查询公开作品与评论，实际可读性以站点返回为准。 |
+| 小红书、X、Reddit | 通过可选的 TikHub 通道访问。未启用时这些入口不可用。 |
 | 腾讯频道 | 在本机安装并登录腾讯频道 CLI。适配器支持从 PATH 查找，也可将 `TENCENT_CHANNEL_CLI` 指向可执行文件的绝对路径。[腾讯频道社区工具](https://github.com/tencent-connect/tencent-channel-community) |
 | 微博 | 连接器会核验微博账号的免费体验状态。如需仓库内独立安装，从根目录运行 `npm install --prefix pipeline/data/source-tools/weibo --no-save --no-package-lock @weibo-ai/weibo-cli@0.9.10`，再运行 `.\pipeline\data\source-tools\weibo\node_modules\.bin\weibo-cli.cmd auth login`。[微博官方接入说明](https://open.weibo.com/cli/quickstart) |
 | 知乎 | 在本机为采集服务设置 `ZHIHU_ACCESS_SECRET`，设置后重新启动对应进程。搜索和热榜会先检查当前接口的免费额度。[知乎开放平台](https://developer.zhihu.com/) |
 | DCloud、V2EX | 使用 GitHub 公开 Issue 接口和 V2EX 公开热榜。关键词筛选当前列表，成功结果可复用一小时。[GitHub Issues API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) · [V2EX API 与使用说明](https://www.v2ex.com/p/7v9TEc53) |
 
+**TikHub 付费通道默认关闭。** 确认愿意承担接口费用后，才向本地采集服务进程设置 `TIKHUB_ENABLED=1`，并通过 `TIKHUB_API_KEY_FILE` 指定仓库外的私有密钥文件，或提供 `TIKHUB_API_KEY`。启用后抖音可优先走该通道。用 `hotspot_budget({})` 查看本地估算，实际扣费以账号为准。撤销开关并重启对应进程即可停用。只看本地样本不需要配置这些变量。
+
+配置通道后，仍需逐次确认费用。在 DSH 面板核对提示，使用工具时仅在用户明确授权本次付费操作后传入 `allow_paid=true`。启用 TikHub 时，直接调用本机服务的以下 POST 请求也需要本次确认，缺少 `X-Hotspot-Cost: confirmed` 时会返回 HTTP 428。
+
+- `/api/runs` 与 `/api/topics`
+- `/api/problems/sources/{platform}/{action}`，其中平台取 `xiaohongshu`、`twitter`、`reddit`，操作取 `search` 或 `read`
+
 ## 从 DSH 调用
 
 | 工具 | 用途 |
 | --- | --- |
+| `huashu_help` / `huashu_prepare` | 看写作示例、准备当前会话的写作材料 |
+| `hotspot_search` | 综合检索已归档的线索，可选公开源和限额来源 |
+| `hotspot_budget` | 查看本机预算记录 |
 | `hotspot_help` / `hotspot_find` | 看使用方法、按关键词查已有样本 |
 | `hotspot_topic_search` / `hotspot_topic_read` | 发现并筛选抖音候选，按 `topic_id` 回查选题进度和证据 |
 | `hotspot_collect` / `hotspot_runs` | 对指定作品发起采样、列出最近批次 |

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>需求占比画板 · 热点采集器</title>
+  <title>需求占比画板 · DSH 热点采集器</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./static/problems.css">
   <link rel="stylesheet" href="./static/usage.css">
@@ -108,9 +108,13 @@
       <summary>跨平台采集</summary>
       <form id="source-search" class="source-form" autocomplete="off">
         <label>来源<select id="source-platform">
-          <option value="douyin">抖音</option>
+          <option value="douyin">抖音（TikHub）</option>
+          <option value="xiaohongshu">小红书（TikHub）</option>
+          <option value="bilibili">B站（免费公开）</option>
           <option value="qqchannel">腾讯频道（QQ 频道）</option><option value="weibo">微博</option>
           <option value="zhihu">知乎</option><option value="dcloud">DCloud · GitHub Issues</option><option value="v2ex">V2EX 热榜</option>
+          <option value="twitter">X / Twitter（TikHub）</option>
+          <option value="reddit">Reddit（TikHub）</option>
         </select></label>
         <label id="douyin-mode-label">查询方式<select id="douyin-mode">
           <option value="discover">按选题发现新作品</option>
@@ -126,7 +130,7 @@
       <details id="source-setup" hidden>
         <summary>账号接入说明</summary>
         <div id="weibo-setup" hidden>
-          <p>在<a href="https://open.weibo.com/cli/quickstart" target="_blank" rel="noopener noreferrer">微博开放平台</a>完成认证并确认免费体验可用，然后在已安装本地微博 CLI 的仓库目录运行：</p>
+          <p>在<a href="https://open.weibo.com/cli/quickstart" target="_blank" rel="noopener noreferrer">微博开放平台</a>完成认证并确认免费体验可用，然后在仓库根目录运行：</p>
           <code>.\pipeline\data\source-tools\weibo\node_modules\.bin\weibo-cli.cmd auth login</code>
         </div>
         <div id="zhihu-setup" hidden>

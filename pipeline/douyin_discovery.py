@@ -25,7 +25,7 @@ def collect_discovery(source, keywords, collect, **options):
         result = collect(term, **options)
         samples.append(result)
         stop_reason = next((check["state"] for check in result["checks"]
-            if check["state"] in {"auth_required", "rate_limited", "unavailable"}), None)
+            if check["state"] in {"auth_required", "rate_limited", "unavailable", "budget_exceeded"}), None)
     events, report = summarize_samples(samples, source)
     report.update(publish_time=options["publish_time"], sort_type=options["sort_type"], search_types=list(options["search_types"]))
     report["sampling"] = {key: options[key] for key in ("limit", "comment_limit", "reply_limit", "comment_pages", "reply_threads") if key in options}

@@ -24,6 +24,13 @@ from cli import build_parser, cmd_run_scheduled
 from douyin_cli import _executable, parse_work_reference
 from douyin_discovery import summarize_samples
 from douyin_evidence import compact_research
+from douyin_tikhub import (
+    TikHubBudget,
+    combined_budget_summary,
+    fetch_metadata_tikhub,
+    has_api_key as tikhub_has_key,
+    is_enabled as tikhub_enabled,
+)
 from engine import WorkflowEngine
 from hotspot_discovery import discover
 from hotspot_cross_sources import sources_router
@@ -68,13 +75,17 @@ class CliCapabilities:
         self.get()
 
     def get(self):
+        if tikhub_enabled():
+            return {"local_discovery": True, "live_keyword_search": True, "direct_comments": True,
+                    "douyin_provider": "tikhub"}
         executable = _executable()
         try:
             stat = Path(executable).stat() if executable else None
         except OSError:
             stat = None
         if stat is None:
-            return {"local_discovery": True, "live_keyword_search": False, "direct_comments": False}
+            return {"local_discovery": True, "live_keyword_search": False, "direct_comments": False,
+                    "douyin_provider": "official"}
         key = (executable, stat.st_size, stat.st_mtime_ns)
         with self.lock:
             if key != self.key or time.monotonic() >= self.retry_at:
@@ -82,7 +93,8 @@ class CliCapabilities:
                 threading.Thread(target=self.probe, args=(key,), daemon=True).start()
             supported = self.commands
         return {"local_discovery": True, "live_keyword_search": "search" in supported if supported is not None else None,
-                "direct_comments": "comment" in supported if supported is not None else None}
+                "direct_comments": "comment" in supported if supported is not None else None,
+                "douyin_provider": "official"}
 
     def probe(self, key):
         commands = set()
@@ -227,8 +239,10 @@ class Runs:
 
     def run_cli(self, run_id, options):
         bounds = BOUNDS[options["mode"]]
+        provider = "tikhub" if self.capabilities().get("douyin_provider") == "tikhub" else "official"
         argv = ["run-scheduled", "--live", "--allow-network", "--db", str(self.db),
                 "--registry", str(HERE / "config" / "sources.registry.json"), "--run-id", run_id,
+                "--douyin-provider", provider,
                 "--keyword=" + options["keyword"], "--douyin-days", str(options["days"]),
                 "--douyin-sort", "2" if options["days"] else "0",
                 "--douyin-works", str(bounds["works"]), "--douyin-comments", str(bounds["comments"]),
@@ -283,6 +297,17 @@ class Runs:
                     raise Problem(503, "COMMENTS_UNAVAILABLE", "本机官方 CLI 暂未提供读评命令。")
                 if not allowed:
                     raise Problem(422, "SEARCH_UNAVAILABLE", "本机官方 CLI 未提供实时关键词搜索。可用 /api/discover 查本地历史，也可在抖音站内搜索后粘贴原作品链接读评。")
+                if capabilities.get("douyin_provider") == "tikhub":
+                    needed = "comment_list" if direct else "search_video"
+                    budget = TikHubBudget(self.db)
+                    if not budget.can_afford(needed):
+                        info = budget.status()
+                        raise Problem(
+                            429,
+                            "DAILY_BUDGET_EXCEEDED",
+                            f"今日 TikHub 预算上限（¥{info['cap_cny']:.2f}）已用尽（约已用 ¥{info['spent_cny_est']:.2f}），明日北京时间 00:00 自动恢复。",
+                            budget=info,
+                        )
             run_id = active["run_id"] if active else "hot_" + uuid.uuid4().hex
             if not active:
                 conn.execute("INSERT INTO hotspot_jobs VALUES (?, ?, ?, 'running', NULL)", (run_id, wire, now()))
@@ -393,14 +418,19 @@ def create_app(db=DEFAULT_DB, archive=ARCHIVE, collect=None, port=18791, capabil
                   description="首次接入请读取 GET /api/usage，查看工具选择、参数示例、联网与写入条件及下一步。")
     app.include_router(public_router(db))
     app.include_router(radar_router(db=db, archive=store.archive))
+    def resolve_metadata(ids):
+        if store.capabilities().get("douyin_provider") == "tikhub":
+            return fetch_metadata_tikhub(ids, budget_db=store.db)
+        return fetch_metadata(ids)
+
     app.include_router(topics_router(store, lambda url, key: RunRequest(keyword=url, mode="research", request_id=key),
-                                     metadata=fetch_metadata if collect is None else None))
+                                     metadata=resolve_metadata if collect is None else None))
     map_db, fact_db = map_databases(store.db)
     if map_db != Path(store.db).resolve():
         init_schema(map_db)
     app.include_router(problems_router(map_db, archive, preview=preview, fact_db=fact_db))
     from hotspot_radar import OUT as radar_output
-    app.include_router(sources_router(map_db, radar_output if fact_db else Path(db).parent / "hotspot-radar"))
+    app.include_router(sources_router(map_db, radar_output if fact_db else Path(db).parent / "hotspot-radar", budget_db=store.db))
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @app.middleware("http")
@@ -413,6 +443,13 @@ def create_app(db=DEFAULT_DB, archive=ARCHIVE, collect=None, port=18791, capabil
             return JSONResponse({"error": {"code": "JSON_REQUIRED", "message": "请使用 JSON 投单。"}}, status_code=415)
         if preview and request.method != "GET" and not request.url.path.startswith("/api/problems/"):
             return JSONResponse({"error": {"code": "PREVIEW_ONLY", "message": "验收副本仅开放需求地图。"}}, status_code=403)
+        # The desktop proxy and the standalone workbench must both record an explicit choice.
+        if (request.method == "POST" and tikhub_enabled()
+                and (request.url.path in {"/api/runs", "/api/topics"} or re.fullmatch(
+                    r"/api/problems/sources/(?:xiaohongshu|twitter|reddit)/(?:search|read)", request.url.path))
+                and request.headers.get("x-hotspot-cost") != "confirmed"):
+            return JSONResponse({"error": {"code": "CONFIRM_COST", "message": "请先确认本次 TikHub 采集费用。"}},
+                                status_code=428)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -428,8 +465,24 @@ def create_app(db=DEFAULT_DB, archive=ARCHIVE, collect=None, port=18791, capabil
     def health():
         with closing(store.connect()) as conn:
             conn.execute("SELECT 1 FROM hotspot_jobs LIMIT 1").fetchone()
-        return {"ok": True, "service": "hotspot-collector", "version": 1, "usage": "/api/usage",
-                "capabilities": {**store.capabilities(), "problem_map": True, "multi_source": True}, "problem_map_preview": preview}
+        caps = {**store.capabilities(), "problem_map": True, "multi_source": True}
+        payload = {"ok": True, "service": "hotspot-collector", "version": 1, "usage": "/api/usage",
+                   "capabilities": caps, "problem_map_preview": preview}
+        if caps.get("douyin_provider") == "tikhub":
+            payload["tikhub_budget"] = TikHubBudget(store.db).status()
+        return payload
+
+    @app.get("/api/tikhub/budget")
+    def tikhub_budget_status():
+        return {
+            "enabled": store.capabilities().get("douyin_provider") == "tikhub",
+            "key_configured": tikhub_has_key(),
+            "budget": TikHubBudget(store.db).status(),
+        }
+
+    @app.get("/api/budget/summary")
+    def budget_summary():
+        return combined_budget_summary(store.db)
 
     @app.get("/api/usage", summary="查看采集器使用方法")
     def usage():

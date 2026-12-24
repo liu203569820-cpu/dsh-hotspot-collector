@@ -305,8 +305,8 @@ class TopicStudies:
                 if ids:
                     snapshot = self.metadata(ids)
                     apply_metadata(data,snapshot)
-                    if snapshot["state"] in {"auth_required","rate_limited","access_denied","api_retired"}:
-                        data["notes"].append("官方作品详情请求受限，本批停止读评。")
+                    if snapshot["state"] in {"auth_required","rate_limited","access_denied","api_retired","budget_exceeded"}:
+                        data["notes"].append("作品详情预检受限或已达今日预算上限，本批停止读评。")
                         for w in data["works"]:
                             if w["selected"]:
                                 w.update(state="not_run",reason="详情接口受限，本批未读评")
@@ -357,10 +357,10 @@ class TopicStudies:
                 self.save(data)
                 checks = (check for query in (detail.get("discovery") or {}).get("queries", [])
                           for check in query.get("checks", []))
-                if any(c["state"] in ("auth_required","rate_limited","access_denied","api_retired","command_unavailable","unavailable") for c in checks):
+                if any(c["state"] in ("auth_required","rate_limited","access_denied","api_retired","command_unavailable","unavailable","budget_exceeded") for c in checks):
                     for pending in data["works"]:
                         if pending["state"] == "queued":
-                            pending.update(state="not_run",reason="官方读评受限，本次停止请求")
+                            pending.update(state="not_run",reason="读评受限或已达今日预算上限，本次停止请求")
                     break
             states = [w["state"] for w in data["works"] if w["selected"]]
             data["state"] = ("empty" if not states else "ok" if all(s in ("ok","empty") for s in states) else

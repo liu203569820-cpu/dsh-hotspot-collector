@@ -20,6 +20,68 @@ button:disabled { cursor: progress; opacity: .62; }
 .pagehead, .sectionhead, .detailtop, .rowtop { justify-content: space-between; gap: 12px; }
 .pagehead { margin-bottom: 25px; }
 .brand { gap: 13px; }
+#opportunities {
+  margin-bottom:20px; border-radius:14px; border:1px solid var(--line); background:var(--card);
+  padding:17px clamp(16px,2.5vw,29px) 20px; overflow-wrap:anywhere;
+}
+.opp-head,.opp-head h2,.opp-overview,.opp-actions { display:flex; align-items:center; gap:10px; }
+.opp-head { flex-wrap:wrap; gap:4px 10px; color:var(--muted); font-size:13px; }
+.opp-head h2 { font-size:16px; color:var(--accent); gap:6px; }
+.opp-account { font-size:12px; padding:2px 8px; border-radius:5px; background:var(--soft); color:var(--accent); }
+#opp-filters { display:flex; flex-wrap:wrap; gap:6px; margin-top:13px; }
+#opp-filters:empty { display:none; }
+#opp-filters button { display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:7px 11px; border-radius:7px; color:var(--ink); background:var(--hover); font-size:14px; }
+#opp-filters button:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+#opp-filters button[aria-pressed="true"] { color:var(--card); background:var(--accent); font-weight:650; }
+#opp-filters small { color:var(--muted); font-size:12px; }
+#opp-filters [aria-pressed="true"] small { color:inherit; }
+.opp-source { font-size:13px; color:var(--accent); font-weight:600; }
+@media(max-width:620px) {
+  #opp-filters { gap:5px; }
+  #opp-filters button { font-size:13px; padding:7px 9px; gap:4px; }
+}
+#opp-checked { margin-left:auto; font-variant-numeric:tabular-nums; }
+.opp-overview { margin-top:12px; gap:24px; }
+#opp-pick { flex:1; min-width:0; }
+#opp-pick strong { display:block; font-size:clamp(18px,1.7vw,23px); line-height:1.45; letter-spacing:-.02em; }
+#opp-pick p,#opp-next p,.opp-row p { font-size:14px; color:var(--muted); margin-top:5px; }
+#opp-next { border-left:1px solid var(--line); padding-left:22px; max-width:31%; font-size:13px; color:var(--amber); }
+#opp-next p { color:var(--ink); font-weight:600; }
+#opp-toggle,.opp-actions button {
+  background:var(--soft); color:var(--accent); font-size:14px; border-radius:8px;
+  padding:10px 14px; font-weight:600; white-space:nowrap;
+}
+#opp-toggle::after { content:""; display:inline-block; width:6px; height:6px; margin:0 2px 3px 12px;
+  border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
+#opp-toggle[aria-expanded="true"]::after { transform:rotate(225deg); margin-bottom:0; }
+#opp-toggle:hover,.opp-actions button:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+.opp-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px 20px; border-top:1px solid var(--line); padding-top:16px; margin-top:16px; }
+.opp-row h3 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:16px; }
+.opp-row .opp-idea { color:var(--ink); }
+.opp-actions { font-size:14px; gap:16px; }
+.opp-row textarea { grid-column:1/-1; padding:10px; color:var(--ink); background:var(--hover); width:100%; border:1px solid var(--line); font:inherit; }
+@media(max-width:930px) {
+  .pagehead { align-items:flex-start; flex-direction:column; margin-bottom:16px; }
+  .pagehead nav { width:100%; justify-content:flex-start !important; }
+  .pagehead .secondary { font-size:13px; min-height:34px; padding:0 9px; }
+  .opp-overview { flex-wrap:wrap; gap:12px; }
+  #opp-pick { flex-basis:100%; }
+  #opp-next { flex:1; max-width:none; padding-left:0; border:0; }
+  #opp-next p { margin-top:1px; }
+  .opp-row { grid-template-columns:1fr; }
+}
+@media(max-width:620px) {
+  .pagehead { position:relative; }
+  .pagehead .health { position:absolute; right:0; top:0; }
+  .pagehead nav { gap:5px !important; }
+  .pagehead .secondary { padding:0 6px; }
+  #opp-checked { margin-left:0; flex-basis:calc(100% - 54px); }
+  #opp-toggle { padding:10px; }
+}
+@media(max-width:370px) {
+  .pagehead .health { position:static; }
+}
 .needs-preview { margin: 0 0 20px; padding: clamp(16px,2.5vw,29px); border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .needs-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .needs-period { font-size: 12px; color: var(--accent); font-weight: 650; }

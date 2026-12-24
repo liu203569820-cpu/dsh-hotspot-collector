@@ -17,7 +17,17 @@ from hotspot_problem_store import ingest_external, public_excerpt
 from hotspot_public_source import PublicFeed, V2EX_ID, fetch_v2ex, read_public_issue
 
 
-MODULES = {"qqchannel": "hotspot_qq_source", "weibo": "hotspot_weibo_source", "zhihu": "hotspot_zhihu_source"}
+MODULES = {
+    "qqchannel": "hotspot_qq_source",
+    "weibo": "hotspot_weibo_source",
+    "zhihu": "hotspot_zhihu_source",
+    "bilibili": "hotspot_bilibili_source",
+    "xiaohongshu": "hotspot_xiaohongshu_source",
+    "twitter": "hotspot_twitter_source",
+    "reddit": "hotspot_reddit_source",
+}
+RADAR_SHARED_MODULES = {"qqchannel", "weibo", "zhihu"}
+TIKHUB_MODULES = {"xiaohongshu", "twitter", "reddit"}
 PLATFORMS = {*MODULES, "dcloud", "v2ex"}
 TTL = 3600
 
@@ -29,9 +39,10 @@ class SourceError(Exception):
         self.code = code
 
 
-def lookup(db, platform, query):
+def lookup(db, platform, query, *, budget_db=None):
     if platform in MODULES:
-        return importlib.import_module(MODULES[platform]).search(query)
+        mod = importlib.import_module(MODULES[platform])
+        return mod.search(query, budget_db=budget_db or db) if platform in TIKHUB_MODULES else mod.search(query)
     feed = PublicFeed(db) if platform == "dcloud" else PublicFeed(db, fetch_v2ex, V2EX_ID)
     result = feed.refresh()
     if result["state"] not in ("ok", "empty"):
@@ -41,12 +52,13 @@ def lookup(db, platform, query):
             if query.casefold() in item["title"].casefold()]
 
 
-def sample(platform, post_id):
+def sample(platform, post_id, db=None):
     if platform == "v2ex":
         raise SourceError(422, "DISCOVERY_ONLY", "V2EX 当前只收录热榜和回链，请打开原帖查看回复。")
     if platform == "dcloud":
         return read_public_issue(post_id)
-    return importlib.import_module(MODULES[platform]).read(post_id)
+    mod = importlib.import_module(MODULES[platform])
+    return mod.read(post_id, budget_db=db) if platform in TIKHUB_MODULES else mod.read(post_id)
 
 
 def public_item(item):
@@ -59,7 +71,7 @@ def public_item(item):
     return fields
 
 
-def collect(db, platform, action, value, cache_root=None):
+def collect(db, platform, action, value, cache_root=None, *, budget_db=None):
     """Cache successful requests; a short lease coalesces repeated clicks across workers."""
     if platform not in PLATFORMS or action not in ("search", "read"):
         raise SourceError(404, "UNKNOWN_SOURCE", "未知来源或操作。")
@@ -71,7 +83,7 @@ def collect(db, platform, action, value, cache_root=None):
     now = time.time()
     beijing = timezone(timedelta(hours=8))
     today = datetime.fromtimestamp(now, beijing).date()
-    shared_search = cache_root is not None and action == "search" and platform in MODULES
+    shared_search = cache_root is not None and action == "search" and platform in RADAR_SHARED_MODULES
     key = (platform, action, value)
     with closing(sqlite3.connect(db, timeout=5)) as conn, conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS hotspot_source_cache(
@@ -107,14 +119,18 @@ def collect(db, platform, action, value, cache_root=None):
                 rows, observed = fetch_channel_page(ledger, platform, value, lambda:lookup(db, platform, value))
                 reused = bool(ledger.stats(platform)["reused"])
             else:
-                rows = lookup(db, platform, value)
+                rows = lookup(db, platform, value, budget_db=budget_db) if platform in TIKHUB_MODULES else lookup(db, platform, value)
             data = {"items": [public_item(row) for row in rows[:12]]}
         else:
-            result = sample(platform, value)
+            result = sample(platform, value, budget_db or db) if platform in TIKHUB_MODULES else sample(platform, value)
             if result["post"]["id"] != value:
                 raise ValueError("source identity mismatch")
             discovered = json.loads(candidate[0])
-            if discovered.get("title") and (not result["post"].get("title") or platform in ("weibo", "zhihu")):
+            if discovered.get("title") and (
+                not result["post"].get("title")
+                or platform in ("weibo", "zhihu", "xiaohongshu")
+                or str(result["post"].get("title", "")).startswith(("小红书笔记 ", "X 推文 ", "Reddit 帖子 "))
+            ):
                 result["post"]["title"] = discovered["title"]
             state = result["status"]
             if state not in ("ok", "empty", "unavailable"):
@@ -147,7 +163,7 @@ def collect(db, platform, action, value, cache_root=None):
     return data
 
 
-def sources_router(db, cache_root=None):
+def sources_router(db, cache_root=None, *, budget_db=None):
     router = APIRouter(prefix="/api/problems/sources")
 
     @router.post("/{platform}/{action}")
@@ -155,7 +171,7 @@ def sources_router(db, cache_root=None):
         try:
             payload = await read_command(request)
             value = payload.get("query", "") if action == "search" else payload.get("post_id")
-            return await run_in_threadpool(collect, db, platform, action, value, cache_root)
+            return await run_in_threadpool(collect, db, platform, action, value, cache_root, budget_db=budget_db)
         except (ReviewError, SourceError) as exc:
             return failure(exc.status, exc.code, exc.message if isinstance(exc, ReviewError) else str(exc))
     return router

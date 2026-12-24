@@ -1,6 +1,7 @@
 import {DatabaseSync} from "node:sqlite";
 import {mkdirSync} from "node:fs";
 import {dirname} from "node:path";
+import {topicSearchQueryUnits} from "./radar-budget.js";
 
 const searchDeadline = 60000;
 
@@ -69,7 +70,7 @@ export function douyinCandidate(source) {
     ...(published && !Number.isNaN(Date.parse(published)) ? {published_at:published} : {})};
 }
 
-export function makeTopicSearch(getWeb, sidecar, {ledgerFile=":memory:", now=Date.now}={}) {
+export function makeTopicSearch(getWeb, sidecar, {ledgerFile=":memory:", budget=null, now=Date.now}={}) {
   let memoryLedger;
   const searching = new Map();
   const submitting = new Map();
@@ -87,11 +88,26 @@ export function makeTopicSearch(getWeb, sidecar, {ledgerFile=":memory:", now=Dat
     let successes = 0;
     let reason;
     for (const query of [`site:douyin.com/video/ ${keyword}`, `site:douyin.com/note/ ${keyword} 怎么办`]) {
+      let chargeId = null;
+      if (budget) {
+        try {
+          chargeId = budget.reserveOther({kind: "topic_search", time: now(), estimate: topicSearchQueryUnits});
+        } catch (error) {
+          if (error?.code === "OTHER_DAILY_BUDGET_EXCEEDED") {
+            if (!successes) throw invalid(429, "OTHER_DAILY_BUDGET_EXCEEDED", error.message);
+            break;
+          }
+          throw error;
+        }
+      }
       queries.push(query);
       let result;
       onDispatch();
       try { result = await web.search({query,maxResults:15,llmProvider:route},AbortSignal.timeout(searchDeadline)); }
       catch (error) { reason=error; break; }
+      finally {
+        if (budget && chargeId !== null) budget.settleOther(chargeId, topicSearchQueryUnits);
+      }
       if (!Array.isArray(result?.sources)) continue;
       successes++;
       sourceCount += result.sources.length;

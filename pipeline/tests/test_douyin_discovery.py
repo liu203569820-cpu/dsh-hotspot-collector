@@ -13,6 +13,12 @@ from engine import WorkflowEngine
 from renderer import render_douyin_leads
 
 
+@pytest.fixture(autouse=True)
+def forbid_fallback_even_if_a_paid_source_is_available(monkeypatch):
+    monkeypatch.setattr(cli, "tikhub_enabled", lambda: True)
+    monkeypatch.setattr(cli, "collect_douyin_tikhub", lambda *a, **kw: pytest.fail("unexpected provider switch"))
+
+
 def test_scheduled_search_keeps_evidence_without_counting_people_twice(tmp_path, monkeypatch, capsys):
     calls = []
 
@@ -35,7 +41,7 @@ def test_scheduled_search_keeps_evidence_without_counting_people_twice(tmp_path,
     out = tmp_path / "result.json"
     brief = tmp_path / "brief.md"
     db = tmp_path / "run.sqlite"
-    args = cli.build_parser().parse_args(["run-scheduled", "--live", "--allow-network", "--db", str(db),
+    args = cli.build_parser().parse_args(["run-scheduled", "--douyin-provider", "official", "--live", "--allow-network", "--db", str(db),
         "--run-id", "test", "--keyword", "词一", "--keyword", "词一", "--keyword", "词二",
         "--douyin-days", "7", "--douyin-sort", "2", "--timeout", "24", "--out-json", str(out),
         "--out-brief", str(brief), "--print-leads"])
@@ -90,7 +96,7 @@ def test_unavailable_is_unknown_and_other_sources_still_run(tmp_path, monkeypatc
         {"source_id": "supporting", "enabled": True, "format": "json_list"},
         {"source_id": "manual-inbox", "enabled": True, "format": "manual"}]}), encoding="utf-8")
     out = tmp_path / "result.json"
-    args = cli.build_parser().parse_args(["run-scheduled", "--live", "--allow-network", "--registry", str(registry),
+    args = cli.build_parser().parse_args(["run-scheduled", "--douyin-provider", "official", "--live", "--allow-network", "--registry", str(registry),
         "--db", ":memory:", "--out-json", str(out)] + (["--timeout", str(override)] if override else []))
     assert args.func(args) == 0
     snapshot = json.loads(out.read_text(encoding="utf-8"))

@@ -2,14 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {refreshCulture} from '../lib/writing/culture.js';
 import {readTrends} from '../lib/writing/trends.js';
 import {scheduleModel} from '../lib/radar-deployment.js';
 import {makeHandler} from '../lib/index.js';
 import {wordEvidence} from '../lib/writing/context.js';
 const start=Date.parse('2026-12-13T09:00:00+08:00'), window=7200000;
-const iso=t=>new Date(t).toISOString(),tmp=()=>mkdtempSync(join(tmpdir(),'culture-'));
+const iso=t=>new Date(t).toISOString(),tmp=()=>mkdtempSync(join(fixtureTempDir(),'culture-'));
 const vid=i=>({bvid:'BV'+String(i).padStart(10,'0'),aid:i,tid:i,pubdate:start/1000-100,title:'晚风跑团 '+i});
 const c=text=>({content:{message:text},ctime:start/1000-45});
 function fake(order=[1,2,3],calls=[]){

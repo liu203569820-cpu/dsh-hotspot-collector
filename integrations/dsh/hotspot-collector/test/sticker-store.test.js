@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync,existsSync,mkdtempSync,readFileSync,writeFileSync,readdirSync,linkSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {join} from 'node:path';
 import {library} from '../lib/writing/sticker-store.js';
 import {stickerTools,serveStickers} from '../lib/writing/sticker-tools.js';
@@ -12,7 +12,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4n
 const meta={file:'test.png',title:'击掌',description:'一起做成一件事时庆祝',tags:['庆祝','成功'],intent:'celebrate',source:'合成测试',license:'original'};
 const input={scene:'group',redacted:true,self:'我',target:'甲',text:'甲：终于过了，撒花！',sticker:{group_style:'common',intent:'celebrate'}};
 function fixture(){
-  const dir=mkdtempSync(join(tmpdir(),'sticker-fixture-')),store=library(dir);
+  const dir=mkdtempSync(join(fixtureTempDir(),'sticker-fixture-')),store=library(dir);
   store.initialize();
   const file=join(dir,'inbox',meta.file);
   writeFileSync(file,png);
@@ -113,7 +113,7 @@ test('catalog only serves authenticated, verified local content; paths are not i
 });
 
 test('first approved import creates an empty installation’s storage, never on read or preview', () => {
-  const dir=mkdtempSync(join(tmpdir(),'sticker-clean-'));
+  const dir=mkdtempSync(join(fixtureTempDir(),'sticker-clean-'));
   const store=library(dir), db=join(dir,'stickers.sqlite3');
   assert.deepEqual(store.search(),[]);
   mkdirSync(join(dir,'inbox'));

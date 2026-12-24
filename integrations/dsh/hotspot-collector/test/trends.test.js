@@ -2,10 +2,10 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {mkdtempSync,writeFileSync,mkdirSync,readFileSync,symlinkSync} from 'node:fs';
 import {join,dirname} from 'node:path';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {readTrends,trendsTool} from '../lib/writing/trends.js';
 const now=Date.parse('2026-12-13T00:10:00+08:00'), date='2026-12-12', observed_at='2026-12-12T23:50:00+08:00';
-const fixture=()=>mkdtempSync(join(tmpdir(),'trends-'));
+const fixture=()=>mkdtempSync(join(fixtureTempDir(),'trends-'));
 const item=(id,n,other={})=>({platform:'dcloud',id,url:'https://github.com/test/demo/issues/'+n+'?utm_source=ignore',status:'ok',title:'原帖'+n,observed_at,...other});
 function save(root,items,key=date,mode='daily',extra={}) {
   const path=join(root,key,mode,'report.json');

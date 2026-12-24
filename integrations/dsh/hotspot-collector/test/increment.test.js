@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {refreshCulture} from '../lib/writing/culture.js';
 import {readTrends} from '../lib/writing/trends.js';
 
@@ -15,7 +15,7 @@ const video=(id,tag=id,published=start-60*minute,replies=10)=>({
 const comment=(text,time)=>({content:{message:text},ctime:time/1000});
 
 async function fixture(t){
-  const dir=await mkdtemp(join(tmpdir(),'culture-increment-'));
+  const dir=await mkdtemp(join(fixtureTempDir(),'culture-increment-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const reads=[];
   let feeds=0;

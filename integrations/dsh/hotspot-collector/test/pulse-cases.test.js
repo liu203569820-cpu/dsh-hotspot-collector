@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {readTrends} from '../lib/writing/trends.js';
 
 const hour = 60 * 60 * 1000;
@@ -52,7 +52,7 @@ function writeSample(root, platform, time, items, splitModes) {
 }
 
 function archive(t, ratios, {platform = 'bilibili', splitModes = false, edit = () => {}} = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'pulse-cases-'));
+  const root = mkdtempSync(join(fixtureTempDir(), 'pulse-cases-'));
   t.after(() => rmSync(root, {recursive: true}));
   const offsets = platform === 'bilibili' || splitModes ? [42, 30, 18, 6] : [42, 18];
   const postsPerSample = 8 / offsets.length;

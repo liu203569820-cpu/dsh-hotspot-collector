@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -118,7 +118,7 @@ test('明显的正式请托、收口、反讽、对人起哄和切题信号优�
 });
 
 test('核准库按规范化标签过滤在三张截断之前，缺图仍只用文字', () => {
-  const root = mkdtempSync(join(tmpdir(), 'sticker-group-'));
+  const root = mkdtempSync(join(fixtureTempDir(), 'sticker-group-'));
   const store = library(root);
   store.initialize();
   const db = new DatabaseSync(join(root, 'stickers.sqlite3'));

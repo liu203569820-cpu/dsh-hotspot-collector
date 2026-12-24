@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {createLeads} from '../lib/writing/sticker-leads.js';
 import {stickerTools} from '../lib/writing/sticker-tools.js';
 import {prepare} from '../lib/writing/prepare.js';
@@ -10,7 +10,7 @@ import {queryTrends} from '../lib/writing/trends.js';
 
 const day=86400000;
 function sample(){
-  const root=mkdtempSync(join(tmpdir(),'free-leads-'));
+  const root=mkdtempSync(join(fixtureTempDir(),'free-leads-'));
   const d=join(root,'中文梗图试选');mkdirSync(d);
   writeFileSync(join(d,'候选资料.json'),JSON.stringify([{id:1,title:'锁乙呢',group:'等下文',keys:'所以呢',query:'锁乙呢',
     source:'https://www.bilibili.com/video/abc',intent:'等后续',avoid:'严肃求助',status:'review_only',send_allowed:false}]));

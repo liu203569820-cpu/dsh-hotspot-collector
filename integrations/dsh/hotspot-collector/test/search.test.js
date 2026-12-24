@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rmdir, unlink, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import { fixtureTempDir } from './fixture-temp.js';
 import {join} from 'node:path';
 import {makeSearch, request} from '../lib/search.js';
 import {searchArchive} from '../lib/writing/trends.js';
@@ -265,7 +265,7 @@ test('invalid search input never touches a source and invalid public links canno
 });
 
 test('archive keeps delta reply context across snapshots and keeps unrelated ranked posts as leads', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'offline-search-'));
+  const dir = await mkdtemp(join(fixtureTempDir(), 'offline-search-'));
   const archive = join(dir, '_culture');
   await mkdir(archive);
   const files = [];
